@@ -26,9 +26,11 @@ object NotificationHelper {
 
     private const val TAG = "NotificationHelper"
 
-    const val CHANNEL_ID_PRAYER_REMINDER = "channel_prayer_reminder"
+    const val CHANNEL_ID_PRAYER_REMINDER_LEGACY = "channel_prayer_reminder"
+    const val CHANNEL_ID_PRAYER_REMINDER = "channel_prayer_reminder_v2"
     const val CHANNEL_ID_FOREGROUND = "prayer_times_foreground_channel"
-    const val CHANNEL_ID_AGGRESSIVE = "channel_aggressive_alarm"
+    const val CHANNEL_ID_AGGRESSIVE_LEGACY = "channel_aggressive_alarm"
+    const val CHANNEL_ID_AGGRESSIVE = "alarm_fullscreen_v2"
     const val TEST_NOTIFICATION_ID = 99999
     const val TEST_ALARM_REQUEST_CODE = 88888
     private const val FG_CHANNEL_PREFS = "foreground_channel_prefs"
@@ -106,8 +108,41 @@ object NotificationHelper {
     }
 
     /**
+     * Agresif sabah alarmı kanalını sürümlü yeni ID (`alarm_fullscreen_v2`) ile oluşturur,
+     * varsa eski `channel_aggressive_alarm` kanalını siler.
+     */
+    fun ensureAggressiveAlarmChannelCreated(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ID_AGGRESSIVE
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return CHANNEL_ID_AGGRESSIVE
+
+        try {
+            if (manager.getNotificationChannel(CHANNEL_ID_AGGRESSIVE_LEGACY) != null) {
+                manager.deleteNotificationChannel(CHANNEL_ID_AGGRESSIVE_LEGACY)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete legacy aggressive alarm channel", e)
+        }
+
+        val channel = NotificationChannel(
+            CHANNEL_ID_AGGRESSIVE,
+            "Sabah Namazı Alarmı",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Güneş doğuşundan önce çalan yüksek öncelikli tam ekran alarm"
+            setSound(null, null) // Çift ses olmasın: ses yalnızca AlarmService MediaPlayer (USAGE_ALARM) ile çalar.
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            runCatching { setBypassDnd(true) }
+        }
+        manager.createNotificationChannel(channel)
+        return CHANNEL_ID_AGGRESSIVE
+    }
+
+    /**
      * Standart vakit bildirimleri için NotificationChannel oluşturur veya
-     * ses değiştiğinde mevcut kanalı silip yeni ses URI'si ile baştan oluşturur.
+     * ses değiştiğinde mevcut ve eski kanalı silip yeni ses URI'si ile baştan oluşturur.
      */
     fun recreateStandardNotificationChannel(context: Context, soundUri: Uri? = null) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -115,10 +150,11 @@ object NotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
         try {
-            // Android'de kanal bir kez oluştuktan sonra sesi değiştirilemez.
-            // Bu nedenle mevcut kanalı silip baştan oluşturuyoruz:
+            // Android'de kanal bir kez oluştuktan sonra sesi/önemi değiştirilemez.
+            // Eski ve mevcut kanalı silip v2 olarak yüksek önemle baştan oluşturuyoruz:
+            manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER_LEGACY)
             manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER)
-            Log.d(TAG, "Old standard prayer notification channel deleted.")
+            Log.d(TAG, "Old standard prayer notification channels deleted.")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to delete old notification channel", e)
         }
@@ -140,6 +176,7 @@ object NotificationHelper {
             vibrationPattern = longArrayOf(0, 500, 250, 500)
             setSound(finalSoundUri, audioAttributes)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            runCatching { setBypassDnd(true) }
         }
 
         manager.createNotificationChannel(channel)
@@ -169,9 +206,9 @@ object NotificationHelper {
         val normalizedMode = mode.trim().uppercase(Locale.US)
         return if (normalizedMode == "SOUND") {
             val hash = soundUriString.orEmpty().trim().hashCode().toUInt().toString(16).padStart(8, '0')
-            "channel_prayer_${prayerKey}_sound_$hash"
+            "channel_prayer_${prayerKey}_sound_${hash}_v2"
         } else {
-            "channel_prayer_${prayerKey}_${normalizedMode.lowercase(Locale.US)}"
+            "channel_prayer_${prayerKey}_${normalizedMode.lowercase(Locale.US)}_v2"
         }
     }
 
@@ -219,7 +256,6 @@ object NotificationHelper {
 
         val importance = when (mode.uppercase(Locale.US)) {
             "SILENT" -> NotificationManager.IMPORTANCE_LOW
-            "VIBRATE" -> NotificationManager.IMPORTANCE_DEFAULT
             else -> NotificationManager.IMPORTANCE_HIGH
         }
 
@@ -236,6 +272,7 @@ object NotificationHelper {
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 500, 250, 500)
                     setSound(null, null)
+                    runCatching { setBypassDnd(true) }
                 }
                 else -> { // SOUND -> Bildirim kanalı USAGE_NOTIFICATION kullanır
                     enableVibration(true)
@@ -245,6 +282,7 @@ object NotificationHelper {
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                         .build()
                     setSound(finalSound, audioAttributes)
+                    runCatching { setBypassDnd(true) }
                 }
             }
         }
@@ -338,6 +376,8 @@ object NotificationHelper {
             val soundUri = getSelectedSoundUriFromDb(context)
             recreateStandardNotificationChannel(context, soundUri)
         }
+
+        ensureAggressiveAlarmChannelCreated(context)
 
         val activeFgId = getForegroundChannelId(context)
         val existingFgChannel = manager.getNotificationChannel(activeFgId)
@@ -447,12 +487,12 @@ object NotificationHelper {
     }
 
     /**
-     * Sabah namazı agresif alarmını canlı test etmek için 5 saniye sonrasına
+     * Sabah namazı agresif alarmını canlı test etmek için 10 saniye sonrasına
      * AlarmManager.setAlarmClock (veya setExact) kurar.
-     * Kullanıcı ekranı kilitlediğinde Full-Screen Intent (showWhenLocked, turnScreenOn)
+     * Kullanıcı ekranı kilitlediğinde wake lock + direct startActivity + Full-Screen Intent
      * ekranı uyandırır ve döngüsel ses çalar.
      */
-    fun scheduleTestAggressiveAlarm(context: Context, delaySeconds: Int = 5) {
+    fun scheduleTestAggressiveAlarm(context: Context, delaySeconds: Int = 10) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val triggerTime = System.currentTimeMillis() + (delaySeconds * 1000L)
         val formattedTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(triggerTime))

@@ -75,13 +75,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.alarm.AlarmFullScreenHelper
+import com.example.data.local.FeatureTourCatalog
 import com.example.data.local.QuranReadingTracker
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.update.UpdateManifestInfo
+import com.example.ui.components.FullScreenIntentWarningCard
+import com.example.ui.components.OemAlarmGuidanceCard
 import com.example.ui.components.SettingsUpdatesGroup
+import com.example.ui.components.coachMarkTarget
 import com.example.ui.components.formatSunriseOffsetDisplay
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ThemeMode
@@ -109,19 +116,35 @@ fun SettingsScreen(
     onToggleReligiousDayReminders: (Boolean) -> Unit = {},
     onUpdateFound: (UpdateManifestInfo) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
-    onOpenWhatsNew: () -> Unit = {}
+    onOpenWhatsNew: () -> Unit = {},
+    activeCoachMarkTargetKey: String? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     ThemePreferences.ensureInitialized(context)
     val appearance by ThemePreferences.settings.collectAsStateWithLifecycle()
     var showDailyGoalDialog by remember { mutableStateOf(false) }
+    var canUseFullScreenIntent by remember {
+        mutableStateOf(AlarmFullScreenHelper.canUseFullScreenIntent(context))
+    }
+    var showFullScreenPermissionDialog by remember { mutableStateOf(false) }
+    val showOemGuide = remember { AlarmFullScreenHelper.needsOemAlarmGuide() }
+    val listState = rememberLazyListState()
 
     LifecycleResumeEffect(Unit) {
         QuranReadingTracker.refresh(context)
+        canUseFullScreenIntent = AlarmFullScreenHelper.canUseFullScreenIntent(context)
         onPauseOrDispose { }
     }
     val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
+
+    LaunchedEffect(activeCoachMarkTargetKey) {
+        if (activeCoachMarkTargetKey == FeatureTourCatalog.ANCHOR_TEST_ALARM_BUTTON) {
+            // Scroll toward "Canlı Test" section near the bottom so the target button is visible.
+            val targetIndex = (listState.layoutInfo.totalItemsCount - 3).coerceAtLeast(0)
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
 
     val cityLabel = alarmSettings.selectedCity.ifBlank { "İstanbul" }
     val districtLabel = alarmSettings.selectedDistrict.ifBlank { "İstanbul" }
@@ -132,6 +155,7 @@ fun SettingsScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 600.dp)
@@ -286,6 +310,13 @@ fun SettingsScreen(
         // 2. Bildirimler & Ezan
         item {
             SettingsGroup(title = "Bildirimler ve Ezan") {
+                if (!canUseFullScreenIntent) {
+                    FullScreenIntentWarningCard(
+                        onGrantClick = { AlarmFullScreenHelper.openFullScreenIntentSettings(context) },
+                        modifier = Modifier.padding(AppDimens.SpaceMD)
+                    )
+                    SettingsDivider()
+                }
                 SettingsListRow(
                     icon = Icons.Outlined.Tune,
                     title = "Tüm Vakitleri Özelleştir",
@@ -315,7 +346,14 @@ fun SettingsScreen(
                         "Kapalı"
                     },
                     checked = alarmSettings.aggressiveFajrAlarmEnabled,
-                    onCheckedChange = { onToggleAggressiveFajrAlarm() },
+                    onCheckedChange = {
+                        val turningOn = !alarmSettings.aggressiveFajrAlarmEnabled
+                        onToggleAggressiveFajrAlarm()
+                        if (turningOn && !AlarmFullScreenHelper.canUseFullScreenIntent(context)) {
+                            canUseFullScreenIntent = false
+                            showFullScreenPermissionDialog = true
+                        }
+                    },
                     modifier = Modifier.testTag("settings_aggressive_fajr_switch")
                 )
                 SettingsDivider()
@@ -343,6 +381,17 @@ fun SettingsScreen(
                     checked = religiousDayRemindersEnabled,
                     onCheckedChange = onToggleReligiousDayReminders,
                     modifier = Modifier.testTag("settings_religious_day_reminder_switch")
+                )
+            }
+        }
+
+        // 2b. Üreticiye Özel Tam Ekran Alarm Rehberi
+        if (showOemGuide) {
+            item {
+                OemAlarmGuidanceCard(
+                    isIgnoringBattery = isIgnoringBattery,
+                    onOpenOemSettings = { AlarmFullScreenHelper.openOemSettingsOrAppDetails(context) },
+                    onRequestBattery = onRequestBattery
                 )
             }
         }
@@ -417,7 +466,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
                 ) {
                     Text(
-                        text = "Bildirim sesini ve tam ekran sabah alarmını hemen deneyin.",
+                        text = "Bildirim sesini veya 10 saniye sonra çalan test alarmını deneyin; alarmı kurduktan sonra ekranı kilitleyip otomatik açıldığını görebilirsiniz.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -449,8 +498,9 @@ fun SettingsScreen(
                             onClick = onTestAlarm,
                             shape = CircleShape,
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.2f)
                                 .heightIn(min = AppDimens.MinTouchTarget)
+                                .coachMarkTarget(FeatureTourCatalog.ANCHOR_TEST_ALARM_BUTTON)
                                 .testTag("test_alarm_button")
                         ) {
                             Icon(
@@ -460,9 +510,11 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Alarm",
+                                text = "Alarmı test et",
                                 style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -509,6 +561,42 @@ fun SettingsScreen(
         item {
             Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
         }
+    }
+
+    if (showFullScreenPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showFullScreenPermissionDialog = false },
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(AppDimens.CardRadius),
+            title = {
+                Text(
+                    text = "Alarm çaldığında ekranın açılması için izin gerekli",
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            },
+            text = {
+                Text(
+                    text = "Android 14 ve üzerinde tam ekran alarm izni verilmezse alarm kilit ekranında açılmak yerine yalnızca bildirim olarak görünebilir.",
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showFullScreenPermissionDialog = false
+                        AlarmFullScreenHelper.openFullScreenIntentSettings(context)
+                    },
+                    modifier = Modifier.testTag("dialog_fullscreen_intent_grant_button")
+                ) {
+                    Text("İzin ver")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFullScreenPermissionDialog = false }) {
+                    Text("Sonra")
+                }
+            }
+        )
     }
 
     if (showDailyGoalDialog) {

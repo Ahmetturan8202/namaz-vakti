@@ -96,8 +96,9 @@ class AudioSettingsAndServiceTest {
         assertNotEquals(idA1, idVibrate)
         assertNotEquals(idVibrate, idSilent)
         assertTrue(idA1.startsWith("channel_prayer_fajr_sound_"))
-        assertEquals("channel_prayer_fajr_vibrate", idVibrate)
-        assertEquals("channel_prayer_fajr_silent", idSilent)
+        assertTrue(idA1.endsWith("_v2"))
+        assertEquals("channel_prayer_fajr_vibrate_v2", idVibrate)
+        assertEquals("channel_prayer_fajr_silent_v2", idSilent)
     }
 
     @Test

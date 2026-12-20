@@ -24,9 +24,11 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.example.alarm.AlarmActivity
+import com.example.alarm.AlarmFullScreenHelper
 import com.example.audio.SoundPlaybackPolicy
 import com.example.data.local.AdhanAudioCatalog
 import com.example.data.local.AppDatabase
+import com.example.notification.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,7 +40,7 @@ class AlarmService : Service() {
         private const val TAG = "AlarmService"
         const val ACTION_START_AGGRESSIVE_ALARM = "com.example.ACTION_START_AGGRESSIVE_ALARM"
         const val ACTION_STOP_ALARM = "com.example.ACTION_STOP_ALARM"
-        const val CHANNEL_ID = "channel_aggressive_alarm"
+        const val CHANNEL_ID = NotificationHelper.CHANNEL_ID_AGGRESSIVE
         const val NOTIFICATION_ID = 2001
     }
 
@@ -46,6 +48,7 @@ class AlarmService : Service() {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var screenWakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
@@ -98,6 +101,14 @@ class AlarmService : Service() {
         val prayerName = intent.getStringExtra("prayer_name") ?: "Sabah Namazı Vakti Çıkıyor"
         val prayerTime = intent.getStringExtra("prayer_time") ?: ""
 
+        // (b) 10 sn parlak ekran wake lock (alarm başlarken ekranı uyandırır)
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = AlarmFullScreenHelper.acquireScreenWakeLock(
+            context = this,
+            tag = "PrayerApp:AlarmScreenWakeLock",
+            timeoutMs = AlarmFullScreenHelper.DEFAULT_SCREEN_WAKELOCK_TIMEOUT_MS
+        )
+
         val promoted = promoteToForegroundSafely(buildForegroundNotification(prayerName, prayerTime))
             || promoteToForegroundSafely(buildSafeFallbackNotification())
         if (!promoted) {
@@ -105,6 +116,9 @@ class AlarmService : Service() {
             stopAlarm()
             return START_NOT_STICKY
         }
+
+        // (c) AlarmActivity'yi doğrudan servisten de başlatmayı dene
+        launchAlarmActivitySafely(prayerName, prayerTime)
 
         playbackJob?.cancel()
         playbackJob = serviceScope.launch {
@@ -114,6 +128,21 @@ class AlarmService : Service() {
         startVibration()
 
         return START_NOT_STICKY
+    }
+
+    private fun launchAlarmActivitySafely(prayerName: String, prayerTime: String) {
+        try {
+            val activityIntent = Intent(this, AlarmActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("prayer_name", prayerName)
+                putExtra("prayer_time", prayerTime)
+            }
+            startActivity(activityIntent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Direct startActivity for AlarmActivity failed; fullScreenIntent handles fallback", e)
+        }
     }
 
     private fun promoteToForegroundSafely(notification: Notification): Boolean {
@@ -156,6 +185,12 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "Unable to acquire wakelock safely", e)
         }
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = AlarmFullScreenHelper.acquireScreenWakeLock(
+            context = this,
+            tag = "PrayerApp:AlarmScreenWakeLock",
+            timeoutMs = AlarmFullScreenHelper.DEFAULT_SCREEN_WAKELOCK_TIMEOUT_MS
+        )
     }
 
     private fun getSystemAlarmFallbackUri(): Uri? {
@@ -380,6 +415,8 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Error releasing wakelock", e)
         }
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = null
 
         try {
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -439,20 +476,7 @@ class AlarmService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Sabah Namazı Alarmı",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Güneş doğuşundan önce çalan yüksek öncelikli alarm"
-                setSound(null, null) // Çift ses olmasın: ses yalnızca AlarmService MediaPlayer (USAGE_ALARM) ile çalar.
-                enableVibration(true)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
-        }
+        NotificationHelper.ensureAggressiveAlarmChannelCreated(this)
     }
 
     override fun onDestroy() {

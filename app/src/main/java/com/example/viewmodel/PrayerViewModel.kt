@@ -710,11 +710,11 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     fun testAggressiveAlarm(context: Context) {
         android.widget.Toast.makeText(
             context,
-            "Agresif Alarm 5 saniye sonrasına kuruldu! Ekranınızı hemen kilitleyip uyanmasını test edebilirsiniz.",
+            "Test alarmı 10 saniye sonrasına kuruldu! Ekranı kilitleyip otomatik açıldığını test edebilirsiniz.",
             android.widget.Toast.LENGTH_LONG
         ).show()
 
-        NotificationHelper.scheduleTestAggressiveAlarm(context, 5)
+        NotificationHelper.scheduleTestAggressiveAlarm(context, 10)
     }
 
     fun triggerTestAlarm(context: Context) {

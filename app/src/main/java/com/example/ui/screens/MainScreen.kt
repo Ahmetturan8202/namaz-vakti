@@ -406,6 +406,13 @@ fun MainScreen(viewModel: PrayerViewModel) {
             FeatureTourTargetScreen.WIDGET_GUIDE -> {
                 showWidgetGuideDialog = true
             }
+            FeatureTourTargetScreen.SETTINGS -> {
+                showReligiousDaysScreen = false
+                selectedTab = 4
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
         }
     }
 
@@ -632,7 +639,8 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                         whatsNewSubtitle = "Tüm özellikler ve güncellemeler"
                                         whatsNewFromUpgrade = false
                                         whatsNewEntries = FeatureTourCatalog.allEntriesNewestFirst()
-                                    }
+                                    },
+                                    activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
                                 )
                             }
                         }

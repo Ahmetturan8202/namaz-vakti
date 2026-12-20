@@ -86,6 +86,7 @@ import androidx.core.content.ContextCompat
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.alarm.AlarmFullScreenHelper
 import com.example.geofence.MosqueGeofenceManager
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ExpressiveMotion
@@ -113,12 +114,14 @@ fun OnboardingOverlay(
     var locationGranted by remember { mutableStateOf(hasLocationPermission(context)) }
     var notificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var exactAlarmGranted by remember { mutableStateOf(hasExactAlarmPermission(context)) }
+    var fullScreenIntentGranted by remember { mutableStateOf(AlarmFullScreenHelper.canUseFullScreenIntent(context)) }
     var dndGranted by remember { mutableStateOf(MosqueGeofenceManager.hasNotificationPolicyAccess(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         locationGranted = hasLocationPermission(context)
         notificationGranted = hasNotificationPermission(context)
         exactAlarmGranted = hasExactAlarmPermission(context)
+        fullScreenIntentGranted = AlarmFullScreenHelper.canUseFullScreenIntent(context)
         dndGranted = MosqueGeofenceManager.hasNotificationPolicyAccess(context)
     }
 
@@ -318,6 +321,20 @@ fun OnboardingOverlay(
                                             openExactAlarmSettings(context)
                                         },
                                         testTag = "onboarding_exact_alarm_permission_button"
+                                    )
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    PermissionActionCard(
+                                        granted = fullScreenIntentGranted,
+                                        grantedText = "Tam ekran alarm izni açık",
+                                        buttonLabel = "İzin ver",
+                                        icon = Icons.Outlined.Alarm,
+                                        helperText = "Alarm çaldığında ekranın kilit ekranı üzerinde otomatik açılması için gereklidir.",
+                                        onClick = {
+                                            view.performExpressiveTick()
+                                            AlarmFullScreenHelper.openFullScreenIntentSettings(context)
+                                        },
+                                        testTag = "onboarding_fullscreen_intent_permission_button"
                                     )
                                 }
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {

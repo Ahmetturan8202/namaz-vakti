@@ -9,7 +9,8 @@ enum class FeatureTourTargetScreen {
     ZIKIR,
     MOSQUE,
     RELIGIOUS_DAYS,
-    WIDGET_GUIDE
+    WIDGET_GUIDE,
+    SETTINGS
 }
 
 data class FeatureTourEntry(
@@ -49,6 +50,7 @@ object FeatureTourCatalog {
     const val ANCHOR_QIBLA_CARD = "qibla_card"
     const val ANCHOR_MOSQUE_CARD = "mosque_card"
     const val ANCHOR_RELIGIOUS_DAYS_CARD = "religious_days_card"
+    const val ANCHOR_TEST_ALARM_BUTTON = "test_alarm_button"
 
     val entries: List<FeatureTourEntry> = listOf(
         // v103 — Etkileşimli Ana Ekran Kartları
@@ -123,6 +125,17 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_RELIGIOUS_DAYS_CARD,
             coachMarkTitle = "Yeni Dini Günler",
             coachMarkMessage = "Yaklaşan kandil ve bayram için canlı geri sayımı görün, tek dokunuşla takvime veya hatırlatıcıya ekleyin."
+        ),
+        // v106 — Otomatik Alarm Ekranı Açma
+        FeatureTourEntry(
+            id = "alarm_fullscreen_wake_v106",
+            versionCode = 106,
+            title = "Otomatik Alarm Ekranı",
+            description = "Alarm çaldığında ekran artık otomatik açılıyor; Ayarlar'dan alarmı test edebilirsiniz.",
+            targetScreen = FeatureTourTargetScreen.SETTINGS,
+            targetKey = ANCHOR_TEST_ALARM_BUTTON,
+            coachMarkTitle = "Alarmı Test Et",
+            coachMarkMessage = "Bu düğmeyle 10 saniye sonrasına test alarmı kurup ekranı kilitleyerek uyanma davranışını deneyebilirsiniz."
         )
     )
 

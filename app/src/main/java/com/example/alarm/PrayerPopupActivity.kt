@@ -46,6 +46,7 @@ import com.example.ui.theme.*
 open class PrayerPopupActivity : ComponentActivity() {
 
     private var mediaPlayer: MediaPlayer? = null
+    private var screenWakeLock: android.os.PowerManager.WakeLock? = null
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private val timeoutRunnable = Runnable {
         Log.d("PrayerPopupActivity", "30-second timeout elapsed, auto-closing popup to save battery")
@@ -53,10 +54,16 @@ open class PrayerPopupActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 1. Ekranı uyandır ve kilit ekranı üzerinde göster (super.onCreate'ten önce; FLAG_KEEP_SCREEN_ON eklenmez)
+        turnScreenOnAndShowWhenLocked()
         super.onCreate(savedInstanceState)
 
-        // 1. Ekranı uyandır ve kilit ekranı üzerinde göster (FLAG_KEEP_SCREEN_ON bilerek EKLENMEZ)
-        turnScreenOnAndShowWhenLocked()
+        // 1b. Ekranı garanti uyandırmak için kısa süreli (10 sn) parlak wake lock al
+        screenWakeLock = AlarmFullScreenHelper.acquireScreenWakeLock(
+            context = this,
+            tag = "PrayerApp:PrayerPopupWakeLock",
+            timeoutMs = AlarmFullScreenHelper.DEFAULT_SCREEN_WAKELOCK_TIMEOUT_MS
+        )
 
         // 2. Uygulama içine gömülü özel bildirim sesini çal
         playCustomNotificationSound()
@@ -214,6 +221,8 @@ open class PrayerPopupActivity : ComponentActivity() {
 
     private fun dismissPopup() {
         timeoutHandler.removeCallbacks(timeoutRunnable)
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = null
         stopSound()
         try {
             val prayerName = intent.getStringExtra(AlarmScheduler.EXTRA_PRAYER_NAME) ?: "Namaz"
@@ -229,6 +238,8 @@ open class PrayerPopupActivity : ComponentActivity() {
 
     override fun onDestroy() {
         timeoutHandler.removeCallbacks(timeoutRunnable)
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = null
         stopSound()
         super.onDestroy()
     }
@@ -238,18 +249,20 @@ open class PrayerPopupActivity : ComponentActivity() {
      * Ekran 30 saniyelik timeout dolduğunda veya kullanıcı bastığında finish() ile normalce kapanır.
      */
     private fun turnScreenOnAndShowWhenLocked() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-            val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            keyguardManager?.requestDismissKeyguard(this, null)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+                val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                keyguardManager?.requestDismissKeyguard(this, null)
+            } else {
+                @Suppress("DEPRECATION")
+                window?.addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                         WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                         WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
+                )
+            }
         }
         // FLAG_KEEP_SCREEN_ON is intentionally NOT added here!
     }

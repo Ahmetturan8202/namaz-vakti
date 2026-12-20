@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
+import com.example.alarm.AlarmFullScreenHelper
 import com.example.alarm.AlarmScheduler
 import com.example.data.local.AppDatabase
 import com.example.notification.NotificationHelper
@@ -51,6 +52,12 @@ class AlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (isAggressive) {
+                    AlarmFullScreenHelper.acquireScreenWakeLock(
+                        context = context,
+                        tag = "PrayerApp:AlarmReceiverWakeLock",
+                        timeoutMs = AlarmFullScreenHelper.DEFAULT_SCREEN_WAKELOCK_TIMEOUT_MS
+                    )
+
                     // Start Aggressive Foreground Service with looping MediaPlayer
                     val serviceIntent = Intent(context, AlarmService::class.java).apply {
                         action = AlarmService.ACTION_START_AGGRESSIVE_ALARM
@@ -66,7 +73,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     // Also launch full-screen AlarmActivity
                     try {
                         val activityIntent = Intent(context, com.example.alarm.AlarmActivity::class.java).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                             putExtra("prayer_name", prayerName)
                             putExtra("prayer_time", prayerTime)
                         }
@@ -87,9 +94,14 @@ class AlarmReceiver : BroadcastReceiver() {
 
                     // Launch Full-Screen Dialog Popup Activity (if not silent)
                     if (prayerMode != "SILENT") {
+                        AlarmFullScreenHelper.acquireScreenWakeLock(
+                            context = context,
+                            tag = "PrayerApp:PrayerPopupReceiverWakeLock",
+                            timeoutMs = AlarmFullScreenHelper.DEFAULT_SCREEN_WAKELOCK_TIMEOUT_MS
+                        )
                         try {
                             val popupIntent = Intent(context, com.example.alarm.PrayerPopupActivity::class.java).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                                 putExtra(AlarmScheduler.EXTRA_PRAYER_NAME, prayerName)
                                 putExtra(AlarmScheduler.EXTRA_PRAYER_TIME, prayerTime)
                                 putExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, offsetMinutes)
@@ -226,7 +238,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 builder.setSilent(true)
             }
             "VIBRATE" -> {
-                builder.setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                builder.setPriority(NotificationCompat.PRIORITY_HIGH)
                 builder.setVibrate(longArrayOf(0, 500, 250, 500))
                 builder.setSound(null)
                 builder.setFullScreenIntent(fullScreenPendingIntent, true)
