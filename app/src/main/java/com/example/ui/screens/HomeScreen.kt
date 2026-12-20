@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,16 +22,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.HomeCardPreferences
+import com.example.data.local.QuranPdfPageMapper
+import com.example.data.local.QuranReadingTracker
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.PrayerDayEntity
-import com.example.ui.components.HeroNextPrayerCard
-import com.example.ui.components.HomeBentoGrid
+import com.example.ui.components.HomeCardsEditorSheet
+import com.example.ui.components.HomeCardsFeed
 import com.example.ui.components.HomePrayerTimesList
 import com.example.ui.components.HomeTopHeader
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.PrayerNotificationSettingsSheet
 import com.example.ui.components.buildHomePrayerRows
 import com.example.ui.theme.AppDimens
+import com.example.viewmodel.ZikirmatikViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -45,10 +55,12 @@ fun HomeScreen(
     isLoading: Boolean,
     isOfflineData: Boolean = false,
     bottomContentPadding: Dp = AppDimens.FloatingBottomBarSpace,
+    zikirmatikViewModel: ZikirmatikViewModel = viewModel(),
     onRefreshLocation: () -> Unit,
     onOpenDistrictPicker: () -> Unit,
     onOpenReligiousDays: () -> Unit = {},
     onOpenKuran: () -> Unit = {},
+    onOpenKuranAtPage: (Int) -> Unit = { _ -> onOpenKuran() },
     onOpenQiblaTab: () -> Unit = {},
     onOpenZikirTab: () -> Unit = {},
     onOpenMosqueTab: () -> Unit = {},
@@ -58,6 +70,7 @@ fun HomeScreen(
     onOpenSoundPickerForPrayer: (prayerName: String) -> Unit = {},
     onOpenAllPrayersPanel: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val currentDateStr = remember {
         SimpleDateFormat("d MMMM yyyy, EEEE", trLocale).format(Date())
@@ -81,11 +94,35 @@ fun HomeScreen(
         )
     }
 
+    LaunchedEffect(context) {
+        HomeCardPreferences.ensureInitialized(context)
+        QuranReadingTracker.refresh(context)
+    }
+    val cardsConfig by HomeCardPreferences.config.collectAsStateWithLifecycle()
+    val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
+
+    var lastReadPage by remember {
+        mutableIntStateOf(
+            QuranPdfPageMapper.normalizeSavedPage(
+                context.getSharedPreferences(QuranReadingTracker.PREFS_NAME, Context.MODE_PRIVATE)
+                    .getInt("last_read_page", 0)
+            )
+        )
+    }
+    LifecycleResumeEffect(Unit) {
+        lastReadPage = QuranPdfPageMapper.normalizeSavedPage(
+            context.getSharedPreferences(QuranReadingTracker.PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt("last_read_page", 0)
+        )
+        QuranReadingTracker.refresh(context)
+        onPauseOrDispose { }
+    }
+
     var selectedPrayerForSettings by remember { mutableStateOf<String?>(null) }
+    var showCardsEditor by remember { mutableStateOf(false) }
 
     val cityText = today?.city?.ifBlank { null } ?: alarmSettings.selectedCity.ifBlank { "İstanbul" }
     val districtText = today?.district?.ifBlank { null } ?: alarmSettings.selectedDistrict.ifBlank { "İstanbul" }
-    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -114,23 +151,27 @@ fun HomeScreen(
             onRefreshLocation = onRefreshLocation,
             onOpenKuran = onOpenKuran,
             onOpenReligiousDays = onOpenReligiousDays,
-            onOpenAllPrayersPanel = onOpenAllPrayersPanel
+            onOpenAllPrayersPanel = onOpenAllPrayersPanel,
+            onOpenCardsEditor = { showCardsEditor = true }
         )
 
-        HeroNextPrayerCard(
+        HomeCardsFeed(
+            cardsConfig = cardsConfig,
+            today = today,
             cleanNextName = cleanNextName,
             nextPrayerTime = nextPrayerTime,
             remainingSeconds = remainingSeconds,
-            countdownProgress = countdownProgress
-        )
-
-        HomeBentoGrid(
-            today = today,
-            onOpenKuran = onOpenKuran,
+            countdownProgress = countdownProgress,
+            isLoading = isLoading,
+            lastReadPage = lastReadPage,
+            quranDailyProgress = quranDailyProgress,
+            zikirmatikViewModel = zikirmatikViewModel,
+            onOpenKuranAtPage = onOpenKuranAtPage,
             onOpenReligiousDays = onOpenReligiousDays,
             onOpenQiblaTab = onOpenQiblaTab,
             onOpenZikirTab = onOpenZikirTab,
-            onOpenMosqueTab = onOpenMosqueTab
+            onOpenMosqueTab = onOpenMosqueTab,
+            onOpenCardsEditor = { showCardsEditor = true }
         )
 
         HomePrayerTimesList(
@@ -153,6 +194,16 @@ fun HomeScreen(
                 }
                 Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    if (showCardsEditor) {
+        HomeCardsEditorSheet(
+            config = cardsConfig,
+            onUpdateOrder = { newOrder -> HomeCardPreferences.setOrder(context, newOrder) },
+            onToggleVisibility = { cardId, visible -> HomeCardPreferences.setCardVisible(context, cardId, visible) },
+            onResetDefault = { HomeCardPreferences.resetToDefault(context) },
+            onDismiss = { showCardsEditor = false }
         )
     }
 

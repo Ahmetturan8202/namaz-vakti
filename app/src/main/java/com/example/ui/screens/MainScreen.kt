@@ -100,7 +100,9 @@ import com.example.ui.theme.MorphPolygonShape
 import com.example.ui.theme.expressivePressScale
 import com.example.ui.theme.performExpressiveTick
 import com.example.ui.theme.rememberMorph
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.viewmodel.PrayerViewModel
+import com.example.viewmodel.ZikirmatikViewModel
 import java.util.concurrent.CancellationException
 
 sealed interface WheelPickerTarget {
@@ -121,6 +123,7 @@ private data class NavTabItem(
 fun MainScreen(viewModel: PrayerViewModel) {
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
+    val zikirmatikViewModel: ZikirmatikViewModel = viewModel()
 
     val todayPrayer by viewModel.todayPrayer.collectAsState()
     val alarmSettings by viewModel.alarmSettings.collectAsState()
@@ -322,6 +325,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                     isLoading = isLoading,
                                     isOfflineData = isOfflineData,
                                     bottomContentPadding = AppDimens.FloatingBottomBarSpace,
+                                    zikirmatikViewModel = zikirmatikViewModel,
                                     onRefreshLocation = {
                                         val hasFine = ContextCompat.checkSelfPermission(
                                             context, Manifest.permission.ACCESS_FINE_LOCATION
@@ -335,6 +339,12 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                     onOpenReligiousDays = { showReligiousDaysSheet = true },
                                     onOpenKuran = {
                                         context.startActivity(Intent(context, KuranActivity::class.java))
+                                    },
+                                    onOpenKuranAtPage = { page ->
+                                        context.startActivity(
+                                            Intent(context, KuranActivity::class.java)
+                                                .putExtra("EXTRA_START_PAGE", page)
+                                        )
                                     },
                                     onOpenQiblaTab = { selectedTab = 1 },
                                     onOpenZikirTab = { selectedTab = 2 },
@@ -360,7 +370,8 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                 )
 
                                 2 -> ZikirmatikScreen(
-                                    onNavigateBack = { selectedTab = 0 }
+                                    onNavigateBack = { selectedTab = 0 },
+                                    viewModel = zikirmatikViewModel
                                 )
 
                                 3 -> MosqueModeScreen(

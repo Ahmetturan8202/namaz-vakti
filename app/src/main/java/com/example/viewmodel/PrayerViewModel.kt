@@ -3,6 +3,8 @@ package com.example.viewmodel
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -26,6 +28,7 @@ import com.example.service.AlarmService
 import com.example.service.PrayerForegroundService
 import com.example.widget.PrayerWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
@@ -62,7 +65,54 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _geocoderFailed = MutableStateFlow(false)
     val geocoderFailed: StateFlow<Boolean> = _geocoderFailed.asStateFlow()
 
-    val isOfflineData: StateFlow<Boolean> = repository.isOfflineData
+    private val isNetworkOnline: Flow<Boolean> = callbackFlow {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        trySend(PrayerRepository.isNetworkAvailable(context))
+        if (cm == null) {
+            awaitClose { }
+            return@callbackFlow
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(PrayerRepository.isNetworkAvailable(context))
+            }
+
+            override fun onLost(network: Network) {
+                trySend(PrayerRepository.isNetworkAvailable(context))
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: android.net.NetworkCapabilities
+            ) {
+                trySend(PrayerRepository.isNetworkAvailable(context))
+            }
+        }
+        val registered = runCatching {
+            cm.registerDefaultNetworkCallback(callback)
+            true
+        }.getOrDefault(false)
+        awaitClose {
+            if (registered) {
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
+    }.distinctUntilChanged()
+
+    val isOfflineData: StateFlow<Boolean> = combine(
+        todayPrayer,
+        upcomingDays,
+        isNetworkOnline,
+        repository.isOfflineData
+    ) { today, allDays, hasNetwork, _ ->
+        val todayStr = repository.getTodayDateString()
+        val upcomingCount = allDays.count { it.date >= todayStr }
+        PrayerRepository.shouldShowOfflineBanner(
+            todayEntity = today,
+            upcomingDaysCount = upcomingCount,
+            hasNetwork = hasNetwork
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _showDistrictPicker = MutableStateFlow(false)
     val showDistrictPicker: StateFlow<Boolean> = _showDistrictPicker.asStateFlow()
@@ -282,7 +332,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             _isDiyanetDataLoading.value = false
             _geocoderFailed.value = false
             _showDistrictPicker.value = false
-            if (res.isSuccess && !repository.isOfflineData.value) {
+            if (res.isSuccess && !repository.lastRemoteFetchFailed.value) {
                 _diyanetSuccessMessage.value = "${city.sehirAdi} - ${district.ilceAdi} (Diyanet ID: ${district.ilceID}) vakitleri başarıyla kaydedildi."
             }
 

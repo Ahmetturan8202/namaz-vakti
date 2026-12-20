@@ -5,6 +5,8 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.example.data.local.AppDatabase
 import com.example.data.local.DiyanetLocationCache
@@ -60,6 +62,20 @@ class PrayerRepository(
 
     private val _isOfflineData = MutableStateFlow(false)
     val isOfflineData: StateFlow<Boolean> = _isOfflineData.asStateFlow()
+
+    private val _lastRemoteFetchFailed = MutableStateFlow(false)
+    val lastRemoteFetchFailed: StateFlow<Boolean> = _lastRemoteFetchFailed.asStateFlow()
+
+    private suspend fun refreshOfflineBannerState() {
+        val todayStr = getTodayDateString()
+        val todayEntity = prayerDao.getDay(todayStr)
+        val upcomingCount = prayerDao.getUpcomingCount(todayStr)
+        _isOfflineData.value = shouldShowOfflineBanner(
+            todayEntity = todayEntity,
+            upcomingDaysCount = upcomingCount,
+            hasNetwork = isNetworkAvailable(context)
+        )
+    }
 
     fun getTodayFlow(): Flow<PrayerDayEntity?> {
         val todayStr = getTodayDateString()
@@ -225,6 +241,7 @@ class PrayerRepository(
                     }
                     prayerDao.clearAll()
                     prayerDao.insertDays(entities)
+                    _lastRemoteFetchFailed.value = false
                     _isOfflineData.value = false
                     Log.d("PrayerRepo", "Diyanet JSON with ID $safeDiyanetId saved: ${entities.size} days inserted")
                     return@withContext Result.success(entities)
@@ -246,8 +263,9 @@ class PrayerRepository(
             )
         }
 
-        // 2. If network call fails, return existing Room DB cached days and flag offline mode
-        _isOfflineData.value = true
+        // 2. If network call fails, only show offline banner when today's valid cache is missing or < 7 days remain and network is down
+        _lastRemoteFetchFailed.value = true
+        refreshOfflineBannerState()
         val cachedDays = prayerDao.getAllDays()
         if (cachedDays.isNotEmpty()) {
             return@withContext Result.success(cachedDays)
@@ -364,11 +382,13 @@ class PrayerRepository(
                 persistSettingsOnFailure = false
             )
         } else if (resolutionAttemptedAndFailed) {
-            _isOfflineData.value = true
+            _lastRemoteFetchFailed.value = true
+            refreshOfflineBannerState()
         } else {
             if (markVerifiedOnSuccess) {
                 locationCache.markIdVerified(diyanetId, city, district)
             }
+            _lastRemoteFetchFailed.value = false
             _isOfflineData.value = false
         }
 
@@ -513,6 +533,37 @@ class PrayerRepository(
         const val DEFAULT_CITY = "İstanbul"
         const val DEFAULT_DISTRICT = "İSTANBUL"
         const val MIN_FUTURE_DAYS = 7
+        private val TIME_PATTERN = Regex("^\\d{1,2}:\\d{2}$")
+
+        fun isValidPrayerDay(day: PrayerDayEntity?): Boolean {
+            if (day == null) return false
+            val times = listOf(day.fajr, day.sunrise, day.dhuhr, day.asr, day.maghrib, day.isha)
+            return times.all { raw ->
+                val clean = raw.trim().take(5)
+                TIME_PATTERN.matches(clean) && clean != "00:00"
+            }
+        }
+
+        fun shouldShowOfflineBanner(
+            todayEntity: PrayerDayEntity?,
+            upcomingDaysCount: Int,
+            hasNetwork: Boolean
+        ): Boolean {
+            val hasValidToday = isValidPrayerDay(todayEntity)
+            val hasEnoughDays = upcomingDaysCount >= MIN_FUTURE_DAYS
+            if (hasValidToday && hasEnoughDays) {
+                return false
+            }
+            return !hasNetwork
+        }
+
+        fun isNetworkAvailable(context: Context): Boolean {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
 
         /**
          * Matches a city strictly by exact equality after Turkish normalization (no contains()).

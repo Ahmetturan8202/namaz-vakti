@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -18,10 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,10 +46,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Mosque
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,9 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,10 +72,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -95,14 +84,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.example.data.local.AppDatabase
-import com.example.data.local.QuranCatalog
-import com.example.data.local.QuranPdfPageMapper
-import com.example.data.local.ReligiousDaysCatalog
+import com.example.data.local.HomeCardId
+import com.example.data.local.HomeCardsConfig
+import com.example.data.local.QuranDailyProgress
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.geofence.MosqueGeofenceManager
-import com.example.qibla.QiblaMath
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.CountdownTextStyle
 import com.example.ui.theme.ExpressiveMotion
@@ -110,17 +96,13 @@ import com.example.ui.theme.ExpressivePolygons
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.RoundedPolygonShape
 import com.example.ui.theme.TabularNumberSmall
-import com.example.ui.theme.expressivePressScale
 import com.example.ui.theme.performExpressiveConfirm
 import com.example.ui.theme.performExpressiveTick
+import com.example.viewmodel.ZikirmatikViewModel
 import com.example.widget.WidgetUpdateHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 @Composable
 fun OfflineStatusBanner(visible: Boolean) {
@@ -172,7 +154,8 @@ fun HomeTopHeader(
     onRefreshLocation: () -> Unit,
     onOpenKuran: () -> Unit,
     onOpenReligiousDays: () -> Unit,
-    onOpenAllPrayersPanel: () -> Unit
+    onOpenAllPrayersPanel: () -> Unit,
+    onOpenCardsEditor: () -> Unit = {}
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val view = LocalView.current
@@ -281,6 +264,21 @@ fun HomeTopHeader(
                 onDismissRequest = { showOverflowMenu = false }
             ) {
                 DropdownMenuItem(
+                    text = { Text("Kartları düzenle", style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.DashboardCustomize,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    onClick = {
+                        showOverflowMenu = false
+                        onOpenCardsEditor()
+                    },
+                    modifier = Modifier.testTag("menu_edit_home_cards")
+                )
+                DropdownMenuItem(
                     text = { Text("Kur'an-ı Kerim", style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = {
                         Icon(
@@ -336,6 +334,7 @@ fun HeroNextPrayerCard(
     nextPrayerTime: String,
     remainingSeconds: Long,
     countdownProgress: Float,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -347,7 +346,6 @@ fun HeroNextPrayerCard(
         String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     }
 
-    // Gentle organic rotation for the Sunny polygon backdrop
     val infiniteTransition = rememberInfiniteTransition(label = "hero_backdrop")
     val backdropRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -359,7 +357,6 @@ fun HeroNextPrayerCard(
         label = "sunny_rotation"
     )
 
-    // Subtle heartbeat pulse on every second tick
     var tickPulse by remember { mutableStateOf(false) }
     LaunchedEffect(seconds) {
         if (!reducedMotion) {
@@ -405,7 +402,6 @@ fun HeroNextPrayerCard(
             val primaryColor = MaterialTheme.colorScheme.primary
             val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-            // Subtle decorative organic accent tucked in the bottom-right corner (never behind text)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -424,76 +420,83 @@ fun HeroNextPrayerCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AppDimens.SpaceLG, vertical = AppDimens.SpaceLG),
+                    .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceLG),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Text(
-                        text = "$cleanNextName vaktine kalan",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                    )
-                }
-
-                Text(
-                    text = formattedCountdown,
-                    style = CountdownTextStyle.copy(
-                        fontSize = countdownSize,
-                        lineHeight = countdownSize * 1.18f
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = countdownScale
-                            scaleY = countdownScale
-                        }
-                        .semantics {
-                            contentDescription =
-                                "$cleanNextName vaktine $hours saat $minutes dakika $seconds saniye kaldı"
-                        }
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Text(
-                        text = "Vakit saati: $nextPrayerTime",
-                        style = TabularNumberSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(
-                            horizontal = AppDimens.SpaceMD,
-                            vertical = 6.dp
+                if (isLoading && (cleanNextName.isBlank() || nextPrayerTime == "--:--")) {
+                    BentoShimmerBox(modifier = Modifier.width(150.dp).height(26.dp), cornerRadius = 13.dp)
+                    BentoShimmerBox(modifier = Modifier.width(220.dp).height(52.dp), cornerRadius = 16.dp)
+                    BentoShimmerBox(modifier = Modifier.width(136.dp).height(26.dp), cornerRadius = 13.dp)
+                    BentoShimmerBox(modifier = Modifier.fillMaxWidth().height(8.dp), cornerRadius = 4.dp)
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = if (cleanNextName.isNotBlank()) "$cleanNextName vaktine kalan" else "Sıradaki vakit",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
+                    }
+
+                    Text(
+                        text = formattedCountdown,
+                        style = CountdownTextStyle.copy(
+                            fontSize = countdownSize,
+                            lineHeight = countdownSize * 1.18f
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = countdownScale
+                                scaleY = countdownScale
+                            }
+                            .semantics {
+                                contentDescription =
+                                    "$cleanNextName vaktine $hours saat $minutes dakika $seconds saniye kaldı"
+                            }
                     )
-                }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = "Vakit saati: $nextPrayerTime",
+                            style = TabularNumberSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(
+                                horizontal = AppDimens.SpaceMD,
+                                vertical = 6.dp
+                            )
+                        )
+                    }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(trackColor)
-                ) {
+                    Spacer(modifier = Modifier.height(2.dp))
+
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(animatedProgress)
-                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .height(8.dp)
                             .clip(CircleShape)
-                            .background(primaryColor)
-                    )
+                            .background(trackColor)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedProgress)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(primaryColor)
+                        )
+                    }
                 }
             }
         }
@@ -501,438 +504,201 @@ fun HeroNextPrayerCard(
 }
 
 @Composable
-fun HomeBentoGrid(
+fun HomeCardsFeed(
+    cardsConfig: HomeCardsConfig,
     today: PrayerDayEntity?,
-    onOpenKuran: () -> Unit,
+    cleanNextName: String,
+    nextPrayerTime: String,
+    remainingSeconds: Long,
+    countdownProgress: Float,
+    isLoading: Boolean,
+    lastReadPage: Int,
+    quranDailyProgress: QuranDailyProgress,
+    zikirmatikViewModel: ZikirmatikViewModel,
+    onOpenKuranAtPage: (Int) -> Unit,
     onOpenReligiousDays: () -> Unit,
     onOpenQiblaTab: () -> Unit,
     onOpenZikirTab: () -> Unit,
-    onOpenMosqueTab: () -> Unit
+    onOpenMosqueTab: () -> Unit,
+    onOpenCardsEditor: () -> Unit
 ) {
-    val context = LocalContext.current
-
-    // 1. Live Kur'an 'last_read_page' reading synced on lifecycle resume
-    var lastReadPage by remember {
-        mutableIntStateOf(
-            context.getSharedPreferences("quran_prefs", Context.MODE_PRIVATE)
-                .getInt("last_read_page", 0)
-                .coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranCatalog.TOTAL_PAGES)
-        )
-    }
-    LifecycleResumeEffect(Unit) {
-        lastReadPage = context.getSharedPreferences("quran_prefs", Context.MODE_PRIVATE)
-            .getInt("last_read_page", 0)
-            .coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranCatalog.TOTAL_PAGES)
-        onPauseOrDispose { }
-    }
-
-    // 2. Next Religious Day
-    val todayLocalDate = remember { LocalDate.now() }
-    val nextReligiousDay = remember(todayLocalDate) {
-        ReligiousDaysCatalog.getNextReligiousDay(todayLocalDate)
-    }
-
-    // 3. Qibla quick summary based on active location or Istanbul fallback
-    val districtCoords = remember(today?.city, today?.district) {
-        com.example.data.local.DiyanetLocationCatalog.findDistrictByName(
-            today?.city.orEmpty(),
-            today?.district.orEmpty()
-        )
-    }
-    val cityCoords = remember(today?.city) {
-        com.example.data.local.DiyanetLocationCatalog.findCityByName(today?.city.orEmpty())
-    }
-    val lat = districtCoords?.latitude ?: cityCoords?.latitude ?: 41.0082
-    val lon = districtCoords?.longitude ?: cityCoords?.longitude ?: 28.9784
-    val qiblaBearing = remember(lat, lon) { QiblaMath.calculateQiblaBearing(lat, lon) }
-    val qiblaDistanceKm = remember(lat, lon) { QiblaMath.calculateDistanceToKaabaKm(lat, lon) }
-
-    // 4. Live Zikirmatik state from Room
-    val dhikrFlow = remember(context) {
-        AppDatabase.getInstance(context).dhikrDao().getDhikrFlow(1)
-    }
-    val dhikrState by dhikrFlow.collectAsState(initial = null)
+    val visibleCards = remember(cardsConfig) { cardsConfig.visibleOrderedCards() }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_cards_feed"),
         verticalArrangement = Arrangement.spacedBy(AppDimens.BentoGap)
     ) {
-        // Row 1: Kur'an + Dini Günler
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.BentoGap)
-        ) {
-            val kuranPageLabel = if (lastReadPage <= 0) {
-                "Fâtiha"
-            } else {
-                "Sayfa $lastReadPage / 604"
-            }
-            BentoHighlightTile(
-                title = "Kur'an-ı Kerim",
-                primaryText = kuranPageLabel,
-                secondaryText = "Kaldığın yerden devam",
-                badgeText = "Oku",
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                polygon = ExpressivePolygons.Clover,
-                onClick = onOpenKuran,
+        if (visibleCards.isEmpty()) {
+            BentoCardShell(
+                onClick = onOpenCardsEditor,
+                contentDescriptionText = "Tüm kartlar gizli. Düzenlemek için dokunun.",
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("home_bento_kuran")
-            )
-
-            BentoHighlightTile(
-                title = "Dini Günler",
-                primaryText = nextReligiousDay?.name ?: "Hicri Takvim",
-                secondaryText = nextReligiousDay?.hijriDate ?: "Tüm günler",
-                badgeText = nextReligiousDay?.getRemainingDaysText(todayLocalDate) ?: "Takvim",
-                icon = Icons.Outlined.CalendarMonth,
-                polygon = ExpressivePolygons.Scallop,
-                onClick = onOpenReligiousDays,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("home_bento_religious")
-            )
-        }
-
-        // Row 2: Kıble Mini Compass + Zikirmatik Counter
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.BentoGap)
-        ) {
-            QiblaBentoTile(
-                bearingDegrees = qiblaBearing,
-                distanceKm = qiblaDistanceKm,
-                onClick = onOpenQiblaTab,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("home_bento_qibla")
-            )
-
-            val dhikrTitle = dhikrState?.title ?: "Sübhanallah"
-            val dhikrCount = dhikrState?.count ?: 0
-            val dhikrTarget = dhikrState?.target ?: 99
-            ZikirBentoTile(
-                title = dhikrTitle,
-                count = dhikrCount,
-                target = dhikrTarget,
-                onClick = onOpenZikirTab,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("home_bento_zikir")
-            )
-        }
-
-        // Row 3: Quick Silence / Cami Modu Card
-        QuickSilenceShortcutCard(
-            onOpenMosqueTab = onOpenMosqueTab,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun BentoHighlightTile(
-    title: String,
-    primaryText: String,
-    secondaryText: String,
-    badgeText: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    polygon: androidx.graphics.shapes.RoundedPolygon,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val medallionShape = remember(polygon) { RoundedPolygonShape(polygon) }
-
-    Surface(
-        onClick = {
-            view.performExpressiveTick()
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(AppDimens.CardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-            .expressivePressScale(interactionSource)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(AppDimens.SpaceMD),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .testTag("home_cards_empty_state")
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(medallionShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(AppDimens.SpaceSM))
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                BentoCardHeaderRow(
+                    icon = Icons.Outlined.DashboardCustomize,
+                    title = "Kartlar Gizli"
                 )
                 Text(
-                    text = primaryText,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = secondaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "Ana ekran kartlarını tekrar göstermek için dokunun veya sağ üst menüden 'Kartları düzenle'yi seçin.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            return
         }
-    }
-}
 
-@Composable
-private fun QiblaBentoTile(
-    bearingDegrees: Float,
-    distanceKm: Double,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val ringColor = MaterialTheme.colorScheme.outlineVariant
-    val needleDotColor = MaterialTheme.colorScheme.onPrimary
+        var index = 0
+        while (index < visibleCards.size) {
+            val current = visibleCards[index]
+            val next = visibleCards.getOrNull(index + 1)
 
-    Surface(
-        onClick = {
-            view.performExpressiveTick()
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(AppDimens.CardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.expressivePressScale(interactionSource)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(AppDimens.SpaceMD),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Canvas(modifier = Modifier.size(40.dp)) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val radius = size.minDimension / 2f - 2.dp.toPx()
-                    drawCircle(
-                        color = ringColor,
-                        radius = radius,
-                        center = center,
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
-                    rotate(degrees = bearingDegrees, pivot = center) {
-                        val tip = Offset(center.x, center.y - radius + 4.dp.toPx())
-                        drawLine(
-                            color = primaryColor,
-                            start = center,
-                            end = tip,
-                            strokeWidth = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawCircle(
-                            color = primaryColor,
-                            radius = 3.5.dp.toPx(),
-                            center = tip
-                        )
-                    }
-                    drawCircle(
-                        color = primaryColor,
-                        radius = 4.dp.toPx(),
-                        center = center
-                    )
-                    drawCircle(
-                        color = needleDotColor,
-                        radius = 1.5.dp.toPx(),
-                        center = center
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Outlined.Explore,
-                    contentDescription = "Kıble pusulasını aç",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(AppDimens.SpaceSM))
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Kıble Açısı",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Text(
-                    text = "${bearingDegrees.roundToInt()}°",
-                    style = TabularNumberSmall.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                Text(
-                    text = String.format(Locale.US, "%,.0f km", distanceKm),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ZikirBentoTile(
-    title: String,
-    count: Int,
-    target: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val progress = if (target > 0) (count.toFloat() / target.toFloat()).coerceIn(0f, 1f) else 0f
-
-    Surface(
-        onClick = {
-            view.performExpressiveTick()
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(AppDimens.CardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.expressivePressScale(interactionSource)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(AppDimens.SpaceMD),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TouchApp,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                Text(
-                    text = "$count / $target",
-                    style = TabularNumberSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = Modifier.height(AppDimens.SpaceSM))
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Zikirmatik",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(
+            if (!current.isFullWidth && next != null && !next.isFullWidth) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.BentoGap)
                 ) {
-                    Box(
+                    RenderHomeCard(
+                        cardId = current,
+                        today = today,
+                        cleanNextName = cleanNextName,
+                        nextPrayerTime = nextPrayerTime,
+                        remainingSeconds = remainingSeconds,
+                        countdownProgress = countdownProgress,
+                        isLoading = isLoading,
+                        lastReadPage = lastReadPage,
+                        quranDailyProgress = quranDailyProgress,
+                        zikirmatikViewModel = zikirmatikViewModel,
+                        onOpenKuranAtPage = onOpenKuranAtPage,
+                        onOpenReligiousDays = onOpenReligiousDays,
+                        onOpenQiblaTab = onOpenQiblaTab,
+                        onOpenZikirTab = onOpenZikirTab,
+                        onOpenMosqueTab = onOpenMosqueTab,
                         modifier = Modifier
-                            .fillMaxWidth(progress)
+                            .weight(1f)
                             .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    RenderHomeCard(
+                        cardId = next,
+                        today = today,
+                        cleanNextName = cleanNextName,
+                        nextPrayerTime = nextPrayerTime,
+                        remainingSeconds = remainingSeconds,
+                        countdownProgress = countdownProgress,
+                        isLoading = isLoading,
+                        lastReadPage = lastReadPage,
+                        quranDailyProgress = quranDailyProgress,
+                        zikirmatikViewModel = zikirmatikViewModel,
+                        onOpenKuranAtPage = onOpenKuranAtPage,
+                        onOpenReligiousDays = onOpenReligiousDays,
+                        onOpenQiblaTab = onOpenQiblaTab,
+                        onOpenZikirTab = onOpenZikirTab,
+                        onOpenMosqueTab = onOpenMosqueTab,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
+                index += 2
+            } else {
+                RenderHomeCard(
+                    cardId = current,
+                    today = today,
+                    cleanNextName = cleanNextName,
+                    nextPrayerTime = nextPrayerTime,
+                    remainingSeconds = remainingSeconds,
+                    countdownProgress = countdownProgress,
+                    isLoading = isLoading,
+                    lastReadPage = lastReadPage,
+                    quranDailyProgress = quranDailyProgress,
+                    zikirmatikViewModel = zikirmatikViewModel,
+                    onOpenKuranAtPage = onOpenKuranAtPage,
+                    onOpenReligiousDays = onOpenReligiousDays,
+                    onOpenQiblaTab = onOpenQiblaTab,
+                    onOpenZikirTab = onOpenZikirTab,
+                    onOpenMosqueTab = onOpenMosqueTab,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                index += 1
             }
         }
+    }
+}
+
+@Composable
+private fun RenderHomeCard(
+    cardId: HomeCardId,
+    today: PrayerDayEntity?,
+    cleanNextName: String,
+    nextPrayerTime: String,
+    remainingSeconds: Long,
+    countdownProgress: Float,
+    isLoading: Boolean,
+    lastReadPage: Int,
+    quranDailyProgress: QuranDailyProgress,
+    zikirmatikViewModel: ZikirmatikViewModel,
+    onOpenKuranAtPage: (Int) -> Unit,
+    onOpenReligiousDays: () -> Unit,
+    onOpenQiblaTab: () -> Unit,
+    onOpenZikirTab: () -> Unit,
+    onOpenMosqueTab: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (cardId) {
+        HomeCardId.NEXT_PRAYER -> HeroNextPrayerCard(
+            cleanNextName = cleanNextName,
+            nextPrayerTime = nextPrayerTime,
+            remainingSeconds = remainingSeconds,
+            countdownProgress = countdownProgress,
+            isLoading = isLoading,
+            modifier = modifier
+        )
+
+        HomeCardId.PRAYER_TRACKING -> PrayerTrackingBentoTile(
+            today = today,
+            isLoadingTimes = isLoading,
+            modifier = modifier
+        )
+
+        HomeCardId.QURAN -> QuranBentoTile(
+            lastReadPage = lastReadPage,
+            dailyProgress = quranDailyProgress,
+            onOpenKuranAtPage = onOpenKuranAtPage,
+            modifier = modifier
+        )
+
+        HomeCardId.RELIGIOUS_DAYS -> ReligiousDaysBentoTile(
+            today = today,
+            onOpenReligiousDays = onOpenReligiousDays,
+            modifier = modifier
+        )
+
+        HomeCardId.QIBLA -> QiblaBentoTile(
+            today = today,
+            onOpenQiblaTab = onOpenQiblaTab,
+            modifier = modifier
+        )
+
+        HomeCardId.ZIKIR -> ZikirBentoTile(
+            zikirmatikViewModel = zikirmatikViewModel,
+            onOpenZikirTab = onOpenZikirTab,
+            modifier = modifier
+        )
+
+        HomeCardId.DAILY_VERSE -> DailyVerseBentoTile(
+            onOpenKuranAtPage = onOpenKuranAtPage,
+            modifier = modifier
+        )
+
+        HomeCardId.MOSQUE_MODE -> QuickSilenceShortcutCard(
+            onOpenMosqueTab = onOpenMosqueTab,
+            modifier = modifier
+        )
     }
 }
 
@@ -946,7 +712,6 @@ fun QuickSilenceShortcutCard(
     val scope = rememberCoroutineScope()
     var isTempLocked by remember { mutableStateOf(MosqueGeofenceManager.isTempLocationLocked(context)) }
     var isProcessing by remember { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
 
     LaunchedEffect(Unit) {
         isTempLocked = MosqueGeofenceManager.isTempLocationLocked(context)
@@ -961,55 +726,72 @@ fun QuickSilenceShortcutCard(
         label = "mosque_card_bg"
     )
 
-    Surface(
-        shape = RoundedCornerShape(AppDimens.CardRadius),
-        color = containerColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isTempLocked) {
+    BentoCardShell(
+        onClick = onOpenMosqueTab,
+        containerColor = containerColor,
+        borderColor = if (isTempLocked) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        contentDescriptionText = if (isTempLocked) {
+            "Cami modu aktif, ayrılınca ses açılacak."
+        } else {
+            "Cami modu, bulunduğunuz konumdan ayrılana kadar sessize alın."
+        },
+        modifier = modifier.testTag("location_silence_panel")
+    ) {
+        BentoCardHeaderRow(
+            icon = Icons.Outlined.Mosque,
+            title = "Cami Modu",
+            iconTint = if (isTempLocked) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            },
+            iconContainerColor = if (isTempLocked) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.outlineVariant
+                MaterialTheme.colorScheme.primaryContainer
+            },
+            titleColor = if (isTempLocked) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            trailing = {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isTempLocked) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    }
+                ) {
+                    Text(
+                        text = if (isTempLocked) "Aktif" else "Hazır",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isTempLocked) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
             }
-        ),
-        modifier = modifier
-            .expressivePressScale(interactionSource)
-            .clip(RoundedCornerShape(AppDimens.CardRadius))
-            .clickable(interactionSource = interactionSource, indication = null) {
-                view.performExpressiveTick()
-                onOpenMosqueTab()
-            }
-            .testTag("location_silence_panel")
-    ) {
+        )
+
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isTempLocked) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        else MaterialTheme.colorScheme.surfaceContainerHighest
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Mosque,
-                    contentDescription = null,
-                    tint = if (isTempLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isTempLocked) "Konum kilidi aktif" else "Cami modu",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = if (isTempLocked) "Konum kilidi aktif" else "Cami sessizlik modu",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = if (isTempLocked) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
@@ -1019,8 +801,12 @@ fun QuickSilenceShortcutCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isTempLocked) "Ayrılınca ses açılacak" else "Buradan ayrılana kadar sessiz",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = if (isTempLocked) {
+                        "Ayrılınca ses otomatik açılacak"
+                    } else {
+                        "Buradan ayrılana kadar sessiz kalır"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (isTempLocked) {
                         MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     } else {

@@ -39,29 +39,44 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.data.local.QuranReadingTracker
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.update.UpdateManifestInfo
 import com.example.ui.components.SettingsUpdatesGroup
@@ -96,6 +111,13 @@ fun SettingsScreen(
     val view = LocalView.current
     ThemePreferences.ensureInitialized(context)
     val appearance by ThemePreferences.settings.collectAsStateWithLifecycle()
+    var showDailyGoalDialog by remember { mutableStateOf(false) }
+
+    LifecycleResumeEffect(Unit) {
+        QuranReadingTracker.refresh(context)
+        onPauseOrDispose { }
+    }
+    val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
 
     val cityLabel = alarmSettings.selectedCity.ifBlank { "İstanbul" }
     val districtLabel = alarmSettings.selectedDistrict.ifBlank { "İstanbul" }
@@ -245,6 +267,14 @@ fun SettingsScreen(
                     subtitle = "Okuma, fihrist ve yer imleri",
                     onClick = onOpenKuran,
                     modifier = Modifier.testTag("settings_open_kuran_card")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.Flag,
+                    title = "Günlük Kur'an Hedefi",
+                    subtitle = "Günde ${quranDailyProgress.dailyGoal} sayfa · Bugün ${quranDailyProgress.pagesReadToday} sayfa okundu",
+                    onClick = { showDailyGoalDialog = true },
+                    modifier = Modifier.testTag("settings_quran_daily_goal_row")
                 )
             }
         }
@@ -460,6 +490,90 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
         }
     }
+
+    if (showDailyGoalDialog) {
+        QuranDailyGoalDialog(
+            currentGoal = quranDailyProgress.dailyGoal,
+            onConfirm = { newGoal ->
+                QuranReadingTracker.setDailyGoal(context, newGoal)
+                showDailyGoalDialog = false
+            },
+            onDismiss = { showDailyGoalDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuranDailyGoalDialog(
+    currentGoal: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var goalText by remember(currentGoal) { mutableStateOf(currentGoal.toString()) }
+    val presets = listOf(1, 3, 5, 10, 20)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(AppDimens.CardRadius),
+        title = { Text("Günlük Kur'an Hedefi") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)) {
+                Text(
+                    text = "Ana ekrandaki Kur'an kartında takip edilecek günlük sayfa hedefini seçin (1–100).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                ) {
+                    presets.forEach { preset ->
+                        val selected = goalText.toIntOrNull() == preset
+                        FilterChip(
+                            selected = selected,
+                            onClick = { goalText = preset.toString() },
+                            label = { Text("$preset sayfa") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("quran_goal_chip_$preset")
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = goalText,
+                    onValueChange = { goalText = it.filter { c -> c.isDigit() }.take(3) },
+                    label = { Text("Günlük sayfa sayısı") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quran_goal_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = goalText.toIntOrNull() ?: currentGoal
+                    onConfirm(parsed.coerceIn(QuranReadingTracker.MIN_DAILY_GOAL, QuranReadingTracker.MAX_DAILY_GOAL))
+                },
+                modifier = Modifier.testTag("confirm_quran_goal_button")
+            ) {
+                Text("Kaydet")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("İptal")
+            }
+        }
+    )
 }
 
 @Composable

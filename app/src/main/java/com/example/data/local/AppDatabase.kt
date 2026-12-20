@@ -6,15 +6,19 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.data.local.dao.AlarmSettingsDao
 import com.example.data.local.dao.CustomDhikrDao
+import com.example.data.local.dao.DailyVerseDao
 import com.example.data.local.dao.DhikrDao
 import com.example.data.local.dao.MosqueDao
 import com.example.data.local.dao.PrayerDao
+import com.example.data.local.dao.PrayerTrackingDao
 import com.example.data.local.dao.QuranDao
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.CustomDhikrEntity
+import com.example.data.local.entity.DailyVerseCacheEntity
 import com.example.data.local.entity.DhikrEntity
 import com.example.data.local.entity.MosqueEntity
 import com.example.data.local.entity.PrayerDayEntity
+import com.example.data.local.entity.PrayerTrackingEntity
 import com.example.data.local.entity.QuranBookmarkEntity
 import com.example.data.local.entity.QuranLastReadEntity
 
@@ -33,9 +37,11 @@ import com.example.data.local.entity.QuranTextSurahEntity
         QuranBookmarkEntity::class,
         QuranLastReadEntity::class,
         QuranTextPageEntity::class,
-        QuranTextSurahEntity::class
+        QuranTextSurahEntity::class,
+        PrayerTrackingEntity::class,
+        DailyVerseCacheEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -45,6 +51,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dhikrDao(): DhikrDao
     abstract fun customDhikrDao(): CustomDhikrDao
     abstract fun quranDao(): QuranDao
+    abstract fun prayerTrackingDao(): PrayerTrackingDao
+    abstract fun dailyVerseDao(): DailyVerseDao
 
     companion object {
         @Volatile
@@ -80,6 +88,39 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `prayer_tracking` (
+                        `dateIso` TEXT NOT NULL,
+                        `fajrDone` INTEGER NOT NULL,
+                        `dhuhrDone` INTEGER NOT NULL,
+                        `asrDone` INTEGER NOT NULL,
+                        `maghribDone` INTEGER NOT NULL,
+                        `ishaDone` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateIso`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_verse_cache` (
+                        `verseKey` TEXT NOT NULL,
+                        `surahNumber` INTEGER NOT NULL,
+                        `ayahNumber` INTEGER NOT NULL,
+                        `mushafPage` INTEGER NOT NULL,
+                        `arabicText` TEXT NOT NULL,
+                        `turkishMeal` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`verseKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -87,7 +128,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "prayer_times.db"
                 )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = false)
                     .build()
                 INSTANCE = instance

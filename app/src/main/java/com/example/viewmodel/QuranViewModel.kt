@@ -9,6 +9,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.QuranPdfRepository
+import com.example.data.local.QuranReadingTracker
 import com.example.data.local.QuranSurah
 import com.example.data.local.QuranTextDownloadState
 import com.example.data.local.QuranTextRepository
@@ -149,6 +150,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     val textDownloadState: StateFlow<QuranTextDownloadState> = textRepository.downloadState
 
     private var fullDownloadJob: Job? = null
+    private var hasOpenedInitialPage: Boolean = false
 
     val bookmarks: StateFlow<List<QuranBookmarkEntity>> = quranDao.getAllBookmarksFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -181,7 +183,11 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onPageChanged(page: Int) {
         val clamped = QuranPdfPageMapper.normalizeSavedPage(page)
-        if (_currentPage.value == clamped && _isInitialLoaded.value) return
+        val previousPage = _currentPage.value
+        if (previousPage == clamped && _isInitialLoaded.value && hasOpenedInitialPage) return
+
+        val shouldRecordDailyRead = hasOpenedInitialPage && clamped != previousPage
+        hasOpenedInitialPage = true
 
         _currentPage.value = clamped
         val surah = QuranCatalog.getSurahForPage(clamped)
@@ -204,6 +210,10 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
                 .putString(PREF_KEY_LAST_SURAH, surah.nameTr)
                 .putInt(PREF_KEY_LAST_JUZ, juz)
                 .apply()
+
+            if (shouldRecordDailyRead) {
+                QuranReadingTracker.recordPageChanged(getApplication(), clamped)
+            }
 
             quranDao.saveLastRead(
                 QuranLastReadEntity(
