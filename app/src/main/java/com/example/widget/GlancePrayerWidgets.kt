@@ -15,7 +15,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -37,7 +36,6 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.example.MainActivity
 import com.example.R
-import com.example.geofence.QuickSilenceBroadcastReceiver
 
 class ComboPrayerGlanceWidget : GlanceAppWidget() {
 
@@ -133,8 +131,7 @@ private fun PrayerBoardGlanceContent(
             .fillMaxSize()
             .background(GlanceTheme.colors.surface)
             .cornerRadius(28.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-            .clickable(actionStartActivity(openAppIntent)),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 1. Üst satır: Konum, Tarih ve Yenile Pill
@@ -142,7 +139,11 @@ private fun PrayerBoardGlanceContent(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(actionStartActivity(openAppIntent))
+            ) {
                 Text(
                     text = data.locationText,
                     style = TextStyle(
@@ -171,10 +172,10 @@ private fun PrayerBoardGlanceContent(
 
             Box(
                 modifier = GlanceModifier
+                    .clickable(actionRunCallback<PrayerRefreshActionCallback>())
                     .background(GlanceTheme.colors.secondaryContainer)
                     .cornerRadius(100.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .clickable(actionRunCallback<PrayerRefreshActionCallback>()),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,6 +205,7 @@ private fun PrayerBoardGlanceContent(
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
+                .clickable(actionStartActivity(openAppIntent))
                 .background(GlanceTheme.colors.primaryContainer)
                 .cornerRadius(20.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -265,7 +267,9 @@ private fun PrayerBoardGlanceContent(
 
         // 3. 6 Vakit Slotları
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .clickable(actionStartActivity(openAppIntent)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             data.slots.forEachIndexed { index, slot ->
@@ -324,13 +328,7 @@ private fun PrayerBoardGlanceContent(
 
         // 4. Kombo Widget için Konum Kilidi & Hızlı Sessize Alma Çubuğu
         if (showSilenceBar) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
-            val silenceIntent = Intent(context, QuickSilenceBroadcastReceiver::class.java).apply {
-                action = QuickSilenceBroadcastReceiver.ACTION_SILENCE_UNTIL_EXIT
-            }
-            val unmuteIntent = Intent(context, QuickSilenceBroadcastReceiver::class.java).apply {
-                action = QuickSilenceBroadcastReceiver.ACTION_UNMUTE
-            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
 
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
@@ -339,6 +337,8 @@ private fun PrayerBoardGlanceContent(
                 Box(
                     modifier = GlanceModifier
                         .defaultWeight()
+                        .height(48.dp)
+                        .clickable(actionRunCallback<SilenceUntilExitAction>())
                         .background(
                             if (data.isLocationLocked) {
                                 GlanceTheme.colors.primary
@@ -347,8 +347,7 @@ private fun PrayerBoardGlanceContent(
                             }
                         )
                         .cornerRadius(100.dp)
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                        .clickable(actionSendBroadcast(silenceIntent)),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,10 +384,11 @@ private fun PrayerBoardGlanceContent(
 
                 Box(
                     modifier = GlanceModifier
+                        .height(48.dp)
+                        .clickable(actionRunCallback<UnmuteAction>())
                         .background(GlanceTheme.colors.surfaceVariant)
                         .cornerRadius(100.dp)
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                        .clickable(actionSendBroadcast(unmuteIntent)),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

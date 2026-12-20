@@ -182,7 +182,7 @@ internal fun scheduleQuarterHourOrPrayerAlarm(
     day: PrayerDayEntity?
 ) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-    val intent = Intent(context, receiverClass).apply {
+    val intent = Intent(context, WidgetTickReceiver::class.java).apply {
         this.action = action
     }
     val pendingIntent = PendingIntent.getBroadcast(
@@ -266,7 +266,7 @@ internal fun cancelWidgetTickAlarm(
     action: String
 ) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-    val intent = Intent(context, receiverClass).apply {
+    val intent = Intent(context, WidgetTickReceiver::class.java).apply {
         this.action = action
     }
     val pendingIntent = PendingIntent.getBroadcast(
@@ -286,8 +286,6 @@ class PrayerRefreshActionCallback : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        runCatching { ComboPrayerGlanceWidget().updateAll(context) }
-        runCatching { PrayerTimesGlanceWidget().updateAll(context) }
-        runCatching { PrayerLegacyGlanceWidget().updateAll(context) }
+        WidgetUpdateHelper.updateAllSuspend(context)
     }
 }

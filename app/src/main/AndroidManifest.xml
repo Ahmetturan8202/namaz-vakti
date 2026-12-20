@@ -119,12 +119,17 @@
 
         <receiver
             android:name=".geofence.QuickSilenceBroadcastReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.example.geofence.ACTION_SILENCE_UNTIL_EXIT" />
                 <action android:name="com.example.geofence.ACTION_UNMUTE" />
+                <action android:name="com.example.geofence.ACTION_TOGGLE_SILENCE" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.WidgetTickReceiver"
+            android:exported="false" />
 
         <!-- Widget 1: Birleşik (Kombo) Widget (4x2) -->
         <receiver

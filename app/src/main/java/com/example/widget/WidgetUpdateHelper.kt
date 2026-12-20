@@ -21,18 +21,23 @@ object WidgetUpdateHelper {
     fun updateAll(context: Context) {
         val appContext = context.applicationContext
         scope.launch {
-            runCatching { ComboPrayerGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating ComboPrayerGlanceWidget", it) }
-            runCatching { PrayerTimesGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating PrayerTimesGlanceWidget", it) }
-            runCatching { QuickSilenceGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating QuickSilenceGlanceWidget", it) }
-            runCatching { MiniSilenceGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating MiniSilenceGlanceWidget", it) }
-            runCatching { KuranGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating KuranGlanceWidget", it) }
-            runCatching { PrayerLegacyGlanceWidget().updateAll(appContext) }
-                .onFailure { Log.w(TAG, "Failed updating PrayerLegacyGlanceWidget", it) }
+            updateAllSuspend(appContext)
         }
+    }
+
+    suspend fun updateAllSuspend(context: Context) {
+        val appContext = context.applicationContext
+        runCatching { ComboPrayerGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating ComboPrayerGlanceWidget", it) }
+        runCatching { PrayerTimesGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating PrayerTimesGlanceWidget", it) }
+        runCatching { QuickSilenceGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating QuickSilenceGlanceWidget", it) }
+        runCatching { MiniSilenceGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating MiniSilenceGlanceWidget", it) }
+        runCatching { KuranGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating KuranGlanceWidget", it) }
+        runCatching { PrayerLegacyGlanceWidget().updateAll(appContext) }
+            .onFailure { Log.w(TAG, "Failed updating PrayerLegacyGlanceWidget", it) }
     }
 }

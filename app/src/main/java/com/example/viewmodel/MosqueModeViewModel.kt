@@ -296,6 +296,7 @@ class MosqueModeViewModel(
     }
 
     fun setVibrateOnly(vibrateOnly: Boolean) {
+        com.example.geofence.SilenceController.setVibrateOnlyPreference(getApplication(), vibrateOnly)
         viewModelScope.launch {
             val current = _settings.value ?: AlarmSettingsEntity()
             val updated = current.copy(mosqueModeVibrateOnly = vibrateOnly)

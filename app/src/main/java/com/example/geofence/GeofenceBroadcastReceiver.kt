@@ -160,8 +160,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                                 triggeringGeofences.any { it.requestId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
                         if (isTempExit) {
                             Log.d(TAG, "User exited 60m temporary geofence. Restoring sound and removing temp geofence.")
-                            MosqueGeofenceManager.unlockCurrentLocationAndRestore(context)
-                            WidgetUpdateHelper.updateAll(context)
+                            SilenceController.unmute(
+                                context = context,
+                                reason = "60m konum alanından çıkıldı"
+                            )
                         } else {
                             handleGeofenceExit(context, mosqueName)
                         }

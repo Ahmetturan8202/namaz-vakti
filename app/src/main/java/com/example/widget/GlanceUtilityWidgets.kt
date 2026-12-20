@@ -13,7 +13,7 @@ import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionSendBroadcast
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -38,7 +38,6 @@ import com.example.R
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.geofence.MosqueGeofenceManager
-import com.example.geofence.QuickSilenceBroadcastReceiver
 import com.example.ui.kuran.KuranActivity
 
 class QuickSilenceGlanceWidget : GlanceAppWidget() {
@@ -50,12 +49,6 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val silenceIntent = Intent(context, QuickSilenceBroadcastReceiver::class.java).apply {
-            action = QuickSilenceBroadcastReceiver.ACTION_SILENCE_UNTIL_EXIT
-        }
-        val unmuteIntent = Intent(context, QuickSilenceBroadcastReceiver::class.java).apply {
-            action = QuickSilenceBroadcastReceiver.ACTION_UNMUTE
-        }
 
         provideContent {
             ExpressiveGlanceTheme(context) {
@@ -64,35 +57,53 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                         .fillMaxSize()
                         .background(GlanceTheme.colors.surface)
                         .cornerRadius(28.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .clickable(actionStartActivity(openAppIntent)),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = GlanceModifier.defaultWeight()) {
-                            Text(
-                                text = if (isLocked) "Konum Kilidi Aktif" else "Konum Bazlı Sessize Alma",
-                                style = TextStyle(
-                                    color = if (isLocked) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                        Row(
+                            modifier = GlanceModifier
+                                .defaultWeight()
+                                .clickable(actionStartActivity(openAppIntent))
+                                .padding(end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                provider = ImageProvider(
+                                    if (isLocked) R.drawable.ic_widget_bell_off else R.drawable.ic_widget_bell
                                 ),
-                                maxLines = 1
+                                contentDescription = "Uygulamayı aç",
+                                modifier = GlanceModifier.size(16.dp),
+                                colorFilter = ColorFilter.tint(
+                                    if (isLocked) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant
+                                )
                             )
-                            Text(
-                                text = if (isLocked) "Ayrılınca ses otomatik açılacak" else "Bulunduğunuz konumda sessize alın",
-                                style = TextStyle(
-                                    color = GlanceTheme.colors.onSurfaceVariant,
-                                    fontSize = 11.sp
-                                ),
-                                maxLines = 1
-                            )
+                            Spacer(modifier = GlanceModifier.width(6.dp))
+                            Column(modifier = GlanceModifier.defaultWeight()) {
+                                Text(
+                                    text = if (isLocked) "Konum Kilidi Aktif" else "Konum Bazlı Sessize Alma",
+                                    style = TextStyle(
+                                        color = if (isLocked) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = if (isLocked) "Ayrılınca ses otomatik açılacak" else "Bulunduğunuz konumda sessize alın",
+                                    style = TextStyle(
+                                        color = GlanceTheme.colors.onSurfaceVariant,
+                                        fontSize = 10.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
 
-                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Spacer(modifier = GlanceModifier.width(4.dp))
 
                         Box(
                             modifier = GlanceModifier
@@ -100,11 +111,11 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                                     if (isLocked) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant
                                 )
                                 .cornerRadius(100.dp)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (isLocked) "SESSİZ (60m)" else "NORMAL",
+                                text = if (isLocked) "SESSİZ" else "NORMAL",
                                 style = TextStyle(
                                     color = if (isLocked) {
                                         GlanceTheme.colors.onPrimaryContainer
@@ -119,7 +130,7 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                         }
                     }
 
-                    Spacer(modifier = GlanceModifier.height(10.dp))
+                    Spacer(modifier = GlanceModifier.height(6.dp))
 
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
@@ -128,12 +139,13 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                         Box(
                             modifier = GlanceModifier
                                 .defaultWeight()
+                                .height(48.dp)
+                                .clickable(actionRunCallback<SilenceUntilExitAction>())
                                 .background(
                                     if (isLocked) GlanceTheme.colors.primary else GlanceTheme.colors.primaryContainer
                                 )
                                 .cornerRadius(100.dp)
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .clickable(actionSendBroadcast(silenceIntent)),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -156,10 +168,11 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
 
                         Box(
                             modifier = GlanceModifier
+                                .height(48.dp)
+                                .clickable(actionRunCallback<UnmuteAction>())
                                 .background(GlanceTheme.colors.secondaryContainer)
                                 .cornerRadius(100.dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .clickable(actionSendBroadcast(unmuteIntent)),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -185,21 +198,18 @@ class MiniSilenceGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val isLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
-        val toggleIntent = Intent(context, QuickSilenceBroadcastReceiver::class.java).apply {
-            action = QuickSilenceBroadcastReceiver.ACTION_TOGGLE_SILENCE
-        }
 
         provideContent {
             ExpressiveGlanceTheme(context) {
                 Column(
                     modifier = GlanceModifier
                         .fillMaxSize()
+                        .clickable(actionRunCallback<SilenceToggleAction>())
                         .background(
                             if (isLocked) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surface
                         )
                         .cornerRadius(28.dp)
-                        .padding(8.dp)
-                        .clickable(actionSendBroadcast(toggleIntent)),
+                        .padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalAlignment = Alignment.CenterVertically
                 ) {

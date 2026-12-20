@@ -1,8 +1,6 @@
 package com.example.ui.components
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -50,6 +48,7 @@ import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,12 +83,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.data.local.HomeCardId
 import com.example.data.local.HomeCardsConfig
 import com.example.data.local.QuranDailyProgress
 import com.example.data.local.entity.PrayerDayEntity
-import com.example.geofence.MosqueGeofenceManager
+import com.example.geofence.SilenceController
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.CountdownTextStyle
 import com.example.ui.theme.ExpressiveMotion
@@ -99,7 +100,6 @@ import com.example.ui.theme.TabularNumberSmall
 import com.example.ui.theme.performExpressiveConfirm
 import com.example.ui.theme.performExpressiveTick
 import com.example.viewmodel.ZikirmatikViewModel
-import com.example.widget.WidgetUpdateHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -710,11 +710,48 @@ fun QuickSilenceShortcutCard(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var isTempLocked by remember { mutableStateOf(MosqueGeofenceManager.isTempLocationLocked(context)) }
+    var isTempLocked by remember { mutableStateOf(SilenceController.isSilencedOrLocked(context)) }
     var isProcessing by remember { mutableStateOf(false) }
+    var showDndDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        isTempLocked = MosqueGeofenceManager.isTempLocationLocked(context)
+        isTempLocked = SilenceController.isSilencedOrLocked(context)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        isTempLocked = SilenceController.isSilencedOrLocked(context)
+    }
+
+    if (showDndDialog) {
+        AlertDialog(
+            onDismissRequest = { showDndDialog = false },
+            title = { Text("Tam Sessiz İçin İzin Gerekli") },
+            text = {
+                Text(
+                    "Rahatsız Etmeyin (DND) erişim izni olmadığı için telefon şimdilik titreşim moduna alındı. Tam sessiz için ayarlardan izin verebilirsiniz."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDndDialog = false
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                ) {
+                    Text("Ayarlara Git")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDndDialog = false }) {
+                    Text("Tamam")
+                }
+            }
+        )
     }
 
     val containerColor by animateColorAsState(
@@ -822,11 +859,17 @@ fun QuickSilenceShortcutCard(
                     onClick = {
                         view.performExpressiveConfirm()
                         isProcessing = true
-                        MosqueGeofenceManager.unlockCurrentLocationAndRestore(context) { _, msg ->
-                            isProcessing = false
-                            isTempLocked = false
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            WidgetUpdateHelper.updateAll(context)
+                        scope.launch {
+                            try {
+                                val res = SilenceController.unmute(
+                                    context = context,
+                                    showStatusNotification = true
+                                )
+                                isTempLocked = SilenceController.isSilencedOrLocked(context)
+                                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isProcessing = false
+                            }
                         }
                     },
                     shape = CircleShape,
@@ -858,51 +901,24 @@ fun QuickSilenceShortcutCard(
             } else {
                 Button(
                     onClick = {
-                        if (!MosqueGeofenceManager.hasNotificationPolicyAccess(context)) {
-                            Toast.makeText(
-                                context,
-                                "Sessize almak için 'Rahatsız Etmeyin' erişim izni gereklidir.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            try {
-                                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                            }
-                            return@Button
-                        }
-
-                        val hasFine = ActivityCompat.checkSelfPermission(
-                            context, Manifest.permission.ACCESS_FINE_LOCATION
-                        ) == PackageManager.PERMISSION_GRANTED
-                        val hasCoarse = ActivityCompat.checkSelfPermission(
-                            context, Manifest.permission.ACCESS_COARSE_LOCATION
-                        ) == PackageManager.PERMISSION_GRANTED
-
-                        if (!hasFine && !hasCoarse) {
-                            Toast.makeText(
-                                context,
-                                "Konum kilidi için konum izni gereklidir.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            return@Button
-                        }
-
                         view.performExpressiveConfirm()
                         isProcessing = true
                         scope.launch {
                             try {
-                                MosqueGeofenceManager.lockCurrentLocationAndSilence(context) { _, msg ->
-                                    isProcessing = false
-                                    isTempLocked = true
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                    WidgetUpdateHelper.updateAll(context)
+                                val result = SilenceController.silence(
+                                    context = context,
+                                    showStatusNotification = true
+                                )
+                                isTempLocked = SilenceController.isSilencedOrLocked(context)
+                                if (result.usedVibrateFallbackDueToMissingDnd) {
+                                    showDndDialog = true
+                                } else {
+                                    Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
                                 }
                             } catch (e: Exception) {
-                                isProcessing = false
                                 Toast.makeText(context, "Hata: ${e.message}", Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isProcessing = false
                             }
                         }
                     },

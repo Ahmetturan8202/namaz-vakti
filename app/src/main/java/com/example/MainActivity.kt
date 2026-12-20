@@ -54,6 +54,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         startPrayerForegroundServiceIfAllowed()
+        lifecycleScope.launch {
+            runCatching {
+                com.example.geofence.SilenceController.completePendingLocationLockIfNeeded(applicationContext)
+            }
+        }
     }
 
     private fun startPrayerForegroundServiceIfAllowed() {
