@@ -14,11 +14,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -54,6 +57,8 @@ object UpdateInstaller {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
+    @Volatile
+    private var activeCall: Call? = null
 
     private val _flowState = MutableStateFlow<UpdateFlowState>(UpdateFlowState.Idle)
     val flowState: StateFlow<UpdateFlowState> = _flowState.asStateFlow()
@@ -78,9 +83,15 @@ object UpdateInstaller {
     }
 
     fun dismiss() {
+        cancelActiveDownload()
+        _flowState.value = UpdateFlowState.Idle
+    }
+
+    private fun cancelActiveDownload() {
+        activeCall?.cancel()
+        activeCall = null
         downloadJob?.cancel()
         downloadJob = null
-        _flowState.value = UpdateFlowState.Idle
     }
 
     fun canInstallPackages(context: Context): Boolean {
@@ -122,7 +133,7 @@ object UpdateInstaller {
             return
         }
 
-        downloadJob?.cancel()
+        cancelActiveDownload()
         downloadJob = scope.launch {
             try {
                 cleanupOldApks(appContext)
@@ -166,7 +177,7 @@ object UpdateInstaller {
         }
     }
 
-    private fun downloadApk(context: Context, info: UpdateManifestInfo): File? {
+    private suspend fun downloadApk(context: Context, info: UpdateManifestInfo): File? {
         val updatesDir = File(context.cacheDir, UPDATES_SUBDIR).apply {
             if (!exists()) mkdirs()
         }
@@ -179,40 +190,55 @@ object UpdateInstaller {
             .url(info.apkUrl)
             .build()
 
-        downloadClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                return null
-            }
-            val body = response.body ?: return null
-            val contentLength = body.contentLength()
-            var totalRead = 0L
-
-            body.byteStream().use { input ->
-                FileOutputStream(partFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var read: Int
-                    var lastReportTime = 0L
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        totalRead += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastReportTime >= 120L || (contentLength > 0 && totalRead >= contentLength)) {
-                            lastReportTime = now
-                            val progress = if (contentLength > 0L) {
-                                (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                -1f
-                            }
-                            _flowState.value = UpdateFlowState.Downloading(
-                                info = info,
-                                progress = progress,
-                                downloadedBytes = totalRead,
-                                totalBytes = contentLength
-                            )
-                        }
-                    }
-                    output.flush()
+        val call = downloadClient.newCall(request)
+        activeCall = call
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    return null
                 }
+                val body = response.body ?: return null
+                val contentLength = body.contentLength()
+                var totalRead = 0L
+
+                body.byteStream().use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var read: Int
+                        var lastReportTime = 0L
+                        while (input.read(buffer).also { read = it } != -1) {
+                            currentCoroutineContext().ensureActive()
+                            output.write(buffer, 0, read)
+                            totalRead += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportTime >= 120L || (contentLength > 0 && totalRead >= contentLength)) {
+                                lastReportTime = now
+                                val progress = if (contentLength > 0L) {
+                                    (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    -1f
+                                }
+                                _flowState.value = UpdateFlowState.Downloading(
+                                    info = info,
+                                    progress = progress,
+                                    downloadedBytes = totalRead,
+                                    totalBytes = contentLength
+                                )
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            if (partFile.exists()) partFile.delete()
+            throw e
+        } catch (e: Exception) {
+            if (partFile.exists()) partFile.delete()
+            throw e
+        } finally {
+            if (activeCall === call) {
+                activeCall = null
             }
         }
 
@@ -311,10 +337,23 @@ object UpdateInstaller {
         _flowState.value = UpdateFlowState.Idle
     }
 
-    internal fun onInstallFailed(context: Context, info: UpdateManifestInfo?, userAborted: Boolean) {
+    internal fun onInstallFailed(
+        context: Context,
+        info: UpdateManifestInfo?,
+        status: Int
+    ) {
         cleanupOldApks(context)
-        if (!userAborted && info != null) {
-            openBrowserFallback(context, info)
+        when (status) {
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+            PackageInstaller.STATUS_FAILURE_CONFLICT,
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> {
+                UpdateNotifier.showConflictReinstallNotification(context, info)
+            }
+            else -> {
+                if (info != null) {
+                    UpdateNotifier.showManualUpdateLinkNotification(context, info)
+                }
+            }
         }
         _flowState.value = UpdateFlowState.Idle
     }

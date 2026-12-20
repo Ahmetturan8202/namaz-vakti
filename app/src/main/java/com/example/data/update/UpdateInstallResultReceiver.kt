@@ -63,7 +63,7 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                 UpdateInstaller.onInstallFailed(
                     context = context.applicationContext,
                     info = fallbackInfo,
-                    userAborted = status == PackageInstaller.STATUS_FAILURE_ABORTED
+                    status = status
                 )
             }
         }

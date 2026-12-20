@@ -92,7 +92,7 @@ fun CountdownCircle(
                             .background(MaterialTheme.colorScheme.primary)
                     )
                     Text(
-                        text = "$nextPrayerName Vaktine Kalan".uppercase(),
+                        text = "$nextPrayerName Vaktine Kalan".uppercase(java.util.Locale.forLanguageTag("tr")),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,

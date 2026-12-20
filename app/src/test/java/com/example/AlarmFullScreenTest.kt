@@ -81,9 +81,9 @@ class AlarmFullScreenTest {
             )
         )
 
-        NotificationHelper.recreateStandardNotificationChannel(context)
+        val createdId = NotificationHelper.recreateStandardNotificationChannel(context)
         assertNull(nm.getNotificationChannel(NotificationHelper.CHANNEL_ID_PRAYER_REMINDER_LEGACY))
-        val stdChannel = nm.getNotificationChannel(NotificationHelper.CHANNEL_ID_PRAYER_REMINDER)
+        val stdChannel = nm.getNotificationChannel(createdId)
         assertNotNull(stdChannel)
         assertTrue(stdChannel.id.endsWith("_v2"))
         assertEquals(NotificationManager.IMPORTANCE_HIGH, stdChannel.importance)

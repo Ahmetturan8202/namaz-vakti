@@ -222,6 +222,17 @@ class AlarmReceiver : BroadcastReceiver() {
             "$prayerName vakti girdi ($prayerTime). Haydin namaza, haydin kurtuluşa!$modeHint"
         }
 
+        val openTesbihatIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TESBIHAT, true)
+        }
+        val openTesbihatPendingIntent = PendingIntent.getActivity(
+            context,
+            prayerName.hashCode() + 7000,
+            openTesbihatIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
@@ -230,6 +241,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            .addAction(android.R.drawable.ic_menu_compass, "Tesbihatı aç", openTesbihatPendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tamam", dismissPendingIntent)
 
         when (mode) {

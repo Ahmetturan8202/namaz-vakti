@@ -93,10 +93,10 @@ class QiblaCompassManager(private val context: Context) : SensorEventListener {
     }
 
     /**
-     * Starts listening to rotation vector sensors and requesting high accuracy GPS location.
+     * Starts listening to rotation vector sensors and optionally requesting high accuracy GPS updates.
      */
     @SuppressLint("MissingPermission")
-    fun startListening() {
+    fun startListening(requestLocationUpdates: Boolean = true) {
         if (isListening) return
         isListening = true
         lowPassFilter.reset()
@@ -115,21 +115,23 @@ class QiblaCompassManager(private val context: Context) : SensorEventListener {
                 }
             }
 
-            // Also register periodic updates while compass is visible
-            val locationRequest = LocationRequest.Builder(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                10000L
-            ).setMinUpdateDistanceMeters(10f)
-                .build()
+            if (requestLocationUpdates) {
+                // Also register periodic updates while full compass screen is visible
+                val locationRequest = LocationRequest.Builder(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    10000L
+                ).setMinUpdateDistanceMeters(10f)
+                    .build()
 
-            locationCallback = object : LocationCallback() {
-                override fun onLocationResult(result: LocationResult) {
-                    result.lastLocation?.let { onLocationUpdated(it) }
+                locationCallback = object : LocationCallback() {
+                    override fun onLocationResult(result: LocationResult) {
+                        result.lastLocation?.let { onLocationUpdated(it) }
+                    }
                 }
-            }
 
-            locationCallback?.let { cb ->
-                fusedLocationClient.requestLocationUpdates(locationRequest, cb, Looper.getMainLooper())
+                locationCallback?.let { cb ->
+                    fusedLocationClient.requestLocationUpdates(locationRequest, cb, Looper.getMainLooper())
+                }
             }
         } catch (e: SecurityException) {
             Log.d("QiblaCompassManager", "Location permission not granted, using fallback coordinates", e)

@@ -1,11 +1,13 @@
 package com.example.alarm
 
-import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.*
@@ -38,15 +40,56 @@ import java.util.Locale
 
 class AlarmActivity : ComponentActivity() {
 
+    companion object {
+        internal fun shouldDismissOnDestroy(
+            isFinishing: Boolean,
+            isChangingConfigurations: Boolean
+        ): Boolean = isFinishing && !isChangingConfigurations
+    }
+
+    private var hasDismissed = false
+    private var stopReceiverRegistered = false
+
+    private val alarmStoppedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AlarmService.ACTION_ALARM_STOPPED) {
+                hasDismissed = true
+                finish()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         turnScreenOnAndShowWhenLocked()
         super.onCreate(savedInstanceState)
         runCatching { window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
 
+        val filter = IntentFilter(AlarmService.ACTION_ALARM_STOPPED)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                alarmStoppedReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            stopReceiverRegistered = true
+        }
+
         val prayerName = intent.getStringExtra("prayer_name") ?: "Sabah Namazı Vakti Çıkıyor"
         val prayerTime = intent.getStringExtra("prayer_time") ?: ""
 
         setContent {
+            val isAlarmActive by AlarmService.isAlarmActive.collectAsState()
+            var sawActive by remember { mutableStateOf(isAlarmActive) }
+            LaunchedEffect(isAlarmActive) {
+                if (isAlarmActive) {
+                    sawActive = true
+                } else if (sawActive && !hasDismissed) {
+                    hasDismissed = true
+                    finish()
+                }
+            }
+
             MyApplicationTheme {
                 AlarmScreenContent(
                     prayerName = prayerName,
@@ -64,13 +107,10 @@ class AlarmActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 setShowWhenLocked(true)
                 setTurnScreenOn(true)
-                val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                keyguardManager?.requestDismissKeyguard(this, null)
             } else {
                 @Suppress("DEPRECATION")
                 window?.addFlags(
                     WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                        WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                         WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
                         WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 )
@@ -80,6 +120,11 @@ class AlarmActivity : ComponentActivity() {
     }
 
     private fun dismissAlarm() {
+        if (hasDismissed) {
+            finish()
+            return
+        }
+        hasDismissed = true
         try {
             val stopIntent = Intent(this, AlarmService::class.java).apply {
                 action = AlarmService.ACTION_STOP_ALARM
@@ -102,7 +147,13 @@ class AlarmActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        dismissAlarm()
+        if (stopReceiverRegistered) {
+            runCatching { unregisterReceiver(alarmStoppedReceiver) }
+            stopReceiverRegistered = false
+        }
+        if (shouldDismissOnDestroy(isFinishing, isChangingConfigurations)) {
+            dismissAlarm()
+        }
         super.onDestroy()
     }
 }
@@ -280,7 +331,7 @@ fun AlarmScreenContent(
                     .testTag("dismiss_alarm_button")
             ) {
                 Text(
-                    text = "ALARMı KAPAT",
+                    text = "ALARMI KAPAT",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,

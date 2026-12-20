@@ -36,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
 
@@ -44,6 +45,122 @@ enum class PrayerPeriod {
 }
 
 class PrayerViewModel(application: Application) : AndroidViewModel(application) {
+
+    internal data class CountdownResult(
+        val period: PrayerPeriod,
+        val nextPrayerName: String,
+        val nextPrayerTime: String,
+        val remainingSeconds: Long,
+        val progress: Float
+    )
+
+    companion object {
+        private const val SECONDS_IN_DAY = 86400
+
+        internal fun computeCountdownState(
+            today: PrayerDayEntity,
+            tomorrow: PrayerDayEntity?,
+            currentSeconds: Int
+        ): CountdownResult {
+            val fajrSec = parseTimeToSeconds(today.fajr)
+            val sunriseSec = parseTimeToSeconds(today.sunrise)
+            val dhuhrSec = parseTimeToSeconds(today.dhuhr)
+            val asrSec = parseTimeToSeconds(today.asr)
+            val maghribSec = parseTimeToSeconds(today.maghrib)
+            val ishaSec = parseTimeToSeconds(today.isha)
+
+            return when {
+                currentSeconds < fajrSec -> {
+                    val remaining = (fajrSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (fajrSec + (SECONDS_IN_DAY - ishaSec)).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.ISHA,
+                        nextPrayerName = "İmsak",
+                        nextPrayerTime = today.fajr,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                currentSeconds < sunriseSec -> {
+                    val remaining = (sunriseSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (sunriseSec - fajrSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.FAJR,
+                        nextPrayerName = "Güneş",
+                        nextPrayerTime = today.sunrise,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                currentSeconds < dhuhrSec -> {
+                    val remaining = (dhuhrSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (dhuhrSec - sunriseSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.SUNRISE,
+                        nextPrayerName = "Öğle",
+                        nextPrayerTime = today.dhuhr,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                currentSeconds < asrSec -> {
+                    val remaining = (asrSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (asrSec - dhuhrSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.DHUHR,
+                        nextPrayerName = "İkindi",
+                        nextPrayerTime = today.asr,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                currentSeconds < maghribSec -> {
+                    val remaining = (maghribSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (maghribSec - asrSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.ASR,
+                        nextPrayerName = "Akşam",
+                        nextPrayerTime = today.maghrib,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                currentSeconds < ishaSec -> {
+                    val remaining = (ishaSec - currentSeconds).toLong().coerceAtLeast(0L)
+                    val span = (ishaSec - maghribSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.MAGHRIB,
+                        nextPrayerName = "Yatsı",
+                        nextPrayerTime = today.isha,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+                else -> {
+                    val nextFajrTime = tomorrow?.fajr ?: today.fajr
+                    val nextFajrSec = parseTimeToSeconds(nextFajrTime)
+                    val remaining = ((SECONDS_IN_DAY - currentSeconds) + nextFajrSec).toLong().coerceAtLeast(0L)
+                    val totalSpan = ((SECONDS_IN_DAY - ishaSec) + nextFajrSec).coerceAtLeast(1)
+                    CountdownResult(
+                        period = PrayerPeriod.ISHA,
+                        nextPrayerName = "İmsak (Yarın)",
+                        nextPrayerTime = nextFajrTime,
+                        remainingSeconds = remaining,
+                        progress = (1f - remaining.toFloat() / totalSpan.toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+            }
+        }
+
+        internal fun parseTimeToSeconds(timeStr: String): Int {
+            return try {
+                val parts = timeStr.split(":")
+                parts[0].toInt() * 3600 + parts[1].toInt() * 60
+            } catch (_: Exception) {
+                0
+            }
+        }
+    }
 
     private val repository = PrayerRepository(application)
     private val mosqueRepository = MosqueRepository(application)
@@ -728,6 +845,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             val daysMap = AppDatabase.getInstance(context).prayerDao().getAllDays().associateBy { it.date }
             AlarmScheduler.scheduleAllAlarms(context, today, settings, daysMap)
             com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
+            com.example.alarm.SpecialReminderScheduler.scheduleAll(context)
             PrayerWidgetProvider.updateAllWidgets(context)
         } catch (e: Exception) {
             Log.e("PrayerViewModel", "Failed to reschedule alarms safely", e)
@@ -738,76 +856,25 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         val today = todayPrayer.value ?: return
         val now = Calendar.getInstance()
         val currentSeconds = now.get(Calendar.HOUR_OF_DAY) * 3600 +
-                now.get(Calendar.MINUTE) * 60 +
-                now.get(Calendar.SECOND)
+            now.get(Calendar.MINUTE) * 60 +
+            now.get(Calendar.SECOND)
 
-        val fajrSec = timeToSeconds(today.fajr)
-        val sunriseSec = timeToSeconds(today.sunrise)
-        val dhuhrSec = timeToSeconds(today.dhuhr)
-        val asrSec = timeToSeconds(today.asr)
-        val maghribSec = timeToSeconds(today.maghrib)
-        val ishaSec = timeToSeconds(today.isha)
-
-        when {
-            currentSeconds < fajrSec -> {
-                _currentPeriod.value = PrayerPeriod.ISHA
-                _nextPrayerName.value = "İmsak"
-                _nextPrayerTime.value = today.fajr
-                _remainingSeconds.value = (fajrSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (fajrSec + (86400 - ishaSec)))
-            }
-            currentSeconds < sunriseSec -> {
-                _currentPeriod.value = PrayerPeriod.FAJR
-                _nextPrayerName.value = "Güneş"
-                _nextPrayerTime.value = today.sunrise
-                _remainingSeconds.value = (sunriseSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (sunriseSec - fajrSec).coerceAtLeast(1))
-            }
-            currentSeconds < dhuhrSec -> {
-                _currentPeriod.value = PrayerPeriod.SUNRISE
-                _nextPrayerName.value = "Öğle"
-                _nextPrayerTime.value = today.dhuhr
-                _remainingSeconds.value = (dhuhrSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (dhuhrSec - sunriseSec).coerceAtLeast(1))
-            }
-            currentSeconds < asrSec -> {
-                _currentPeriod.value = PrayerPeriod.DHUHR
-                _nextPrayerName.value = "İkindi"
-                _nextPrayerTime.value = today.asr
-                _remainingSeconds.value = (asrSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (asrSec - dhuhrSec).coerceAtLeast(1))
-            }
-            currentSeconds < maghribSec -> {
-                _currentPeriod.value = PrayerPeriod.ASR
-                _nextPrayerName.value = "Akşam"
-                _nextPrayerTime.value = today.maghrib
-                _remainingSeconds.value = (maghribSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (maghribSec - asrSec).coerceAtLeast(1))
-            }
-            currentSeconds < ishaSec -> {
-                _currentPeriod.value = PrayerPeriod.MAGHRIB
-                _nextPrayerName.value = "Yatsı"
-                _nextPrayerTime.value = today.isha
-                _remainingSeconds.value = (ishaSec - currentSeconds).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (ishaSec - maghribSec).coerceAtLeast(1))
-            }
-            else -> {
-                _currentPeriod.value = PrayerPeriod.ISHA
-                _nextPrayerName.value = "İmsak (Yarın)"
-                _nextPrayerTime.value = today.fajr
-                val secUntilMidnight = 86400 - currentSeconds
-                _remainingSeconds.value = (secUntilMidnight + fajrSec).toLong()
-                _countdownProgress.value = 1f - (_remainingSeconds.value.toFloat() / (secUntilMidnight + fajrSec).coerceAtLeast(1))
-            }
+        val tomorrowIso = runCatching {
+            LocalDate.parse(today.date).plusDays(1).toString()
+        }.getOrNull()
+        val tomorrow = tomorrowIso?.let { iso ->
+            upcomingDays.value.firstOrNull { it.date == iso }
         }
-    }
 
-    private fun timeToSeconds(timeStr: String): Int {
-        return try {
-            val parts = timeStr.split(":")
-            parts[0].toInt() * 3600 + parts[1].toInt() * 60
-        } catch (e: Exception) {
-            0
-        }
+        val result = computeCountdownState(
+            today = today,
+            tomorrow = tomorrow,
+            currentSeconds = currentSeconds
+        )
+        _currentPeriod.value = result.period
+        _nextPrayerName.value = result.nextPrayerName
+        _nextPrayerTime.value = result.nextPrayerTime
+        _remainingSeconds.value = result.remainingSeconds
+        _countdownProgress.value = result.progress
     }
 }

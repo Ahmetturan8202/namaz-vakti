@@ -63,6 +63,16 @@ object SilenceController {
     const val CHANNEL_NAME_SILENT_MODE = "Sessiz mod"
     const val NOTIFICATION_ID_STATUS = 7720
     const val NOTIFICATION_ID_DND_PERMISSION = 7721
+
+    internal fun shouldSavePreviousRingerMode(
+        alreadyLocked: Boolean,
+        hasSavedPrev: Boolean,
+        alreadyMutedByMosque: Boolean,
+        alreadyMutedByPrayerTime: Boolean
+    ): Boolean {
+        if (alreadyMutedByMosque || alreadyMutedByPrayerTime) return false
+        return !alreadyLocked || !hasSavedPrev
+    }
     const val NOTIFICATION_ID_BG_LOCATION_PERMISSION = 7722
 
     private const val STATUS_NOTIFICATION_TIMEOUT_MS = 10_000L
@@ -129,10 +139,18 @@ object SilenceController {
         val hasDndAccess = MosqueGeofenceManager.hasNotificationPolicyAccess(appContext)
         val preferVibrate = vibrateOnly ?: isVibrateOnlyPreferred(appContext)
 
-        // Çift kilitlemede önceki ses modunun üzerine yazmayı önle
+        // Çift kilitlemede (cami modu, vakit içi sessiz veya tekrar sessize alma) önceki ses modunun üzerine yazmayı önle
         val alreadyLocked = prefs.getBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, false)
         val hasSavedPrev = prefs.getBoolean(KEY_HAS_SAVED_PREVIOUS_MODE, false)
-        if (audioManager != null && (!alreadyLocked || !hasSavedPrev)) {
+        val alreadyMutedByMosque = prefs.getBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+        val alreadyMutedByPrayerTime = PrayerTimeSilenceManager.isHoldingMute(appContext)
+        if (audioManager != null && shouldSavePreviousRingerMode(
+                alreadyLocked = alreadyLocked,
+                hasSavedPrev = hasSavedPrev,
+                alreadyMutedByMosque = alreadyMutedByMosque,
+                alreadyMutedByPrayerTime = alreadyMutedByPrayerTime
+            )
+        ) {
             val currentMode = audioManager.ringerMode
             prefs.edit()
                 .putInt(MosqueGeofenceManager.KEY_PREVIOUS_RINGER_MODE, currentMode)

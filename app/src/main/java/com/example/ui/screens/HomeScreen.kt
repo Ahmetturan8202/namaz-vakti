@@ -33,6 +33,9 @@ import kotlin.math.abs
 import com.example.data.local.HomeCardPreferences
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.QuranReadingTracker
+import com.example.data.local.RamadanHelper
+import com.example.data.local.SpecialReminderPreferences
+import com.example.data.local.SpecialReminderSettings
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.ui.components.HomeCardsEditorSheet
@@ -41,10 +44,13 @@ import com.example.ui.components.HomePrayerTimesList
 import com.example.ui.components.HomeTopHeader
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.PrayerNotificationSettingsSheet
+import com.example.ui.components.RamadanHomeCard
 import com.example.ui.components.LocalCoachMarkAnchors
 import com.example.ui.components.buildHomePrayerRows
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.LocalReducedMotion
+import java.time.LocalDate
+import java.time.LocalDateTime
 import com.example.viewmodel.ZikirmatikViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -76,6 +82,10 @@ fun HomeScreen(
     onUpdatePrayerMode: (prayerName: String, mode: String) -> Unit = { _, _ -> },
     onOpenSoundPickerForPrayer: (prayerName: String) -> Unit = {},
     onOpenAllPrayersPanel: () -> Unit = {},
+    onOpenImsakiye: () -> Unit = {},
+    onOpenKaza: () -> Unit = {},
+    onOpenPrayerStats: () -> Unit = {},
+    onOpenEsmaulHusna: (Int?) -> Unit = {},
     activeCoachMarkTargetKey: String? = null
 ) {
     val context = LocalContext.current
@@ -108,6 +118,23 @@ fun HomeScreen(
     }
     val cardsConfig by HomeCardPreferences.config.collectAsStateWithLifecycle()
     val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
+    val reminderPrefs = remember(context) { SpecialReminderPreferences.getInstance(context) }
+    val reminderSettings by reminderPrefs.settingsFlow.collectAsStateWithLifecycle(
+        initialValue = SpecialReminderSettings()
+    )
+    val ramadanStatus = remember(today?.date) {
+        RamadanHelper.resolveStatus(LocalDate.now())
+    }
+    val ramadanCountdown = remember(remainingSeconds, today, ramadanStatus.isRamadanActive) {
+        if (ramadanStatus.isRamadanActive && reminderSettings.ramadanModeEnabled) {
+            RamadanHelper.computeCountdown(
+                now = LocalDateTime.now(),
+                todayEntity = today
+            )
+        } else {
+            null
+        }
+    }
 
     var lastReadPage by remember {
         mutableIntStateOf(
@@ -233,6 +260,14 @@ fun HomeScreen(
             onOpenCardsEditor = { showCardsEditor = true }
         )
 
+        if (ramadanStatus.isRamadanActive && reminderSettings.ramadanModeEnabled) {
+            RamadanHomeCard(
+                status = ramadanStatus,
+                countdown = ramadanCountdown,
+                onOpenImsakiye = onOpenImsakiye
+            )
+        }
+
         HomeCardsFeed(
             cardsConfig = cardsConfig,
             today = today,
@@ -249,7 +284,10 @@ fun HomeScreen(
             onOpenQiblaTab = onOpenQiblaTab,
             onOpenZikirTab = onOpenZikirTab,
             onOpenMosqueTab = onOpenMosqueTab,
-            onOpenCardsEditor = { showCardsEditor = true }
+            onOpenCardsEditor = { showCardsEditor = true },
+            onOpenKaza = onOpenKaza,
+            onOpenPrayerStats = onOpenPrayerStats,
+            onOpenEsmaulHusna = onOpenEsmaulHusna
         )
 
         HomePrayerTimesList(

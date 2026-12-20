@@ -205,7 +205,9 @@ class MosqueRepository(
         // 1. Android Geocoder ile arama
         try {
             val geocoder = Geocoder(context, Locale.forLanguageTag("tr-TR"))
-            val searchQuery = if (!cleanQuery.lowercase().contains("cami") && !cleanQuery.lowercase().contains("mescit")) {
+            val trLocale = Locale.forLanguageTag("tr")
+            val normalizedQuery = cleanQuery.lowercase(trLocale)
+            val searchQuery = if (!normalizedQuery.contains("cami") && !normalizedQuery.contains("mescit")) {
                 "$cleanQuery Camii"
             } else {
                 cleanQuery
@@ -254,7 +256,9 @@ class MosqueRepository(
         // 2. Nominatim API ile arama (Geocoder yetersiz kalırsa veya emülatörde çalışmazsa)
         if (results.size < 3) {
             try {
-                val searchQuery = if (!cleanQuery.lowercase().contains("cami") && !cleanQuery.lowercase().contains("mescit")) {
+                val trLocale = Locale.forLanguageTag("tr")
+                val normalizedQuery = cleanQuery.lowercase(trLocale)
+                val searchQuery = if (!normalizedQuery.contains("cami") && !normalizedQuery.contains("mescit")) {
                     "$cleanQuery Camii"
                 } else {
                     cleanQuery

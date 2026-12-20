@@ -36,6 +36,8 @@ object NotificationHelper {
     private const val FG_CHANNEL_PREFS = "foreground_channel_prefs"
     private const val KEY_ACTIVE_FG_CHANNEL_ID = "active_fg_channel_id"
     private const val KEY_FG_CHANNEL_VERSION = "fg_channel_version"
+    private const val STD_CHANNEL_PREFS = "standard_channel_prefs"
+    private const val KEY_ACTIVE_STD_CHANNEL_ID = "active_std_channel_id"
 
     /**
      * Uygulama içine gömülü res/raw/ozel_bildirim_sesi.mp3 ses URI'sini döner.
@@ -140,26 +142,46 @@ object NotificationHelper {
         return CHANNEL_ID_AGGRESSIVE
     }
 
-    /**
-     * Standart vakit bildirimleri için NotificationChannel oluşturur veya
-     * ses değiştiğinde mevcut ve eski kanalı silip yeni ses URI'si ile baştan oluşturur.
-     */
-    fun recreateStandardNotificationChannel(context: Context, soundUri: Uri? = null) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    fun getStandardChannelIdForSound(soundUriString: String?): String {
+        val hash = soundUriString.orEmpty().trim().hashCode().toUInt().toString(16).padStart(8, '0')
+        return "channel_prayer_reminder_sound_${hash}_v2"
+    }
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    fun getActiveStandardChannelId(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(STD_CHANNEL_PREFS, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_ACTIVE_STD_CHANNEL_ID, null).orEmpty()
+            .ifBlank { CHANNEL_ID_PRAYER_REMINDER }
+    }
+
+    /**
+     * Standart vakit bildirimleri için NotificationChannel oluşturur.
+     * Android'de aynı ID ile silip oluşturmak eski ses/önem ayarını geri getirebildiği için
+     * ses URI hash'li yeni bir kanal ID'si kullanır ve eski/önceki kanalları temizler.
+     */
+    fun recreateStandardNotificationChannel(context: Context, soundUri: Uri? = null): String {
+        val finalSoundUri = soundUri ?: getDefaultSoundUri()
+        val targetId = getStandardChannelIdForSound(finalSoundUri.toString())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return targetId
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return targetId
+        val prefs = context.applicationContext.getSharedPreferences(STD_CHANNEL_PREFS, Context.MODE_PRIVATE)
+        val previousActiveId = prefs.getString(KEY_ACTIVE_STD_CHANNEL_ID, null)
 
         try {
-            // Android'de kanal bir kez oluştuktan sonra sesi/önemi değiştirilemez.
-            // Eski ve mevcut kanalı silip v2 olarak yüksek önemle baştan oluşturuyoruz:
-            manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER_LEGACY)
-            manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER)
+            if (CHANNEL_ID_PRAYER_REMINDER_LEGACY != targetId) {
+                manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER_LEGACY)
+            }
+            if (CHANNEL_ID_PRAYER_REMINDER != targetId) {
+                manager.deleteNotificationChannel(CHANNEL_ID_PRAYER_REMINDER)
+            }
+            if (!previousActiveId.isNullOrBlank() && previousActiveId != targetId) {
+                manager.deleteNotificationChannel(previousActiveId)
+            }
             Log.d(TAG, "Old standard prayer notification channels deleted.")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to delete old notification channel", e)
         }
-
-        val finalSoundUri = soundUri ?: getDefaultSoundUri()
 
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -167,7 +189,7 @@ object NotificationHelper {
             .build()
 
         val channel = NotificationChannel(
-            CHANNEL_ID_PRAYER_REMINDER,
+            targetId,
             "Vakit Bildirimleri",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
@@ -180,7 +202,9 @@ object NotificationHelper {
         }
 
         manager.createNotificationChannel(channel)
-        Log.d(TAG, "Standard notification channel created with sound URI: $finalSoundUri")
+        prefs.edit().putString(KEY_ACTIVE_STD_CHANNEL_ID, targetId).commit()
+        Log.d(TAG, "Standard notification channel created: $targetId with sound URI: $finalSoundUri")
+        return targetId
     }
 
     private fun getPrayerChannelKey(prayerName: String): String = when (prayerName.trim()) {
@@ -369,7 +393,8 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val existingChannel = manager.getNotificationChannel(CHANNEL_ID_PRAYER_REMINDER)
+        val activeStandardId = getActiveStandardChannelId(context)
+        val existingChannel = manager.getNotificationChannel(activeStandardId)
 
         // Eğer kanal henüz yoksa Room'dan mevcut sesi çekip oluştur
         if (existingChannel == null) {
@@ -400,15 +425,19 @@ object NotificationHelper {
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        val effectiveChannelId = channelId ?: CHANNEL_ID_PRAYER_REMINDER
-        val effectiveSoundUri = if (channelId == null) {
+        val effectiveChannelId: String
+        val effectiveSoundUri: Uri?
+        if (channelId == null) {
             val dbSoundUri = soundUri ?: getSelectedSoundUriFromDb(context)
-            recreateStandardNotificationChannel(context, dbSoundUri)
-            dbSoundUri
-        } else if (mode.equals("SOUND", ignoreCase = true) || mode == null) {
-            soundUri ?: getSelectedSoundUriFromDb(context)
+            effectiveChannelId = recreateStandardNotificationChannel(context, dbSoundUri)
+            effectiveSoundUri = dbSoundUri
         } else {
-            null
+            effectiveChannelId = channelId
+            effectiveSoundUri = if (mode.equals("SOUND", ignoreCase = true) || mode == null) {
+                soundUri ?: getSelectedSoundUriFromDb(context)
+            } else {
+                null
+            }
         }
 
         if (delayMillis > 0) {

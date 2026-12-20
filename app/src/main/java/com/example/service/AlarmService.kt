@@ -32,6 +32,10 @@ import com.example.notification.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class AlarmService : Service() {
@@ -40,8 +44,13 @@ class AlarmService : Service() {
         private const val TAG = "AlarmService"
         const val ACTION_START_AGGRESSIVE_ALARM = "com.example.ACTION_START_AGGRESSIVE_ALARM"
         const val ACTION_STOP_ALARM = "com.example.ACTION_STOP_ALARM"
+        const val ACTION_ALARM_STOPPED = "com.example.ACTION_ALARM_STOPPED"
+        const val MAX_AGGRESSIVE_ALARM_DURATION_MS = 10 * 60 * 1000L
         const val CHANNEL_ID = NotificationHelper.CHANNEL_ID_AGGRESSIVE
         const val NOTIFICATION_ID = 2001
+
+        private val _isAlarmActive = MutableStateFlow(false)
+        val isAlarmActive: StateFlow<Boolean> = _isAlarmActive.asStateFlow()
     }
 
     private var mediaPlayer: MediaPlayer? = null
@@ -61,6 +70,7 @@ class AlarmService : Service() {
     @Volatile
     private var hasTriedFallback = false
     private var playbackJob: Job? = null
+    private var autoStopJob: Job? = null
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
@@ -118,11 +128,22 @@ class AlarmService : Service() {
         }
 
         // (c) AlarmActivity'yi doğrudan servisten de başlatmayı dene
+        _isAlarmActive.value = true
         launchAlarmActivitySafely(prayerName, prayerTime)
 
         playbackJob?.cancel()
         playbackJob = serviceScope.launch {
             startSoundPlayback()
+        }
+
+        // Agresif sabah alarmı kullanıcı kapatana kadar çalar; güvenlik sınırı 10 dakika.
+        autoStopJob?.cancel()
+        autoStopJob = serviceScope.launch {
+            delay(MAX_AGGRESSIVE_ALARM_DURATION_MS)
+            if (!isStopped) {
+                Log.i(TAG, "Aggressive alarm reached 10-minute safety cap; stopping.")
+                stopAlarm()
+            }
         }
 
         startVibration()
@@ -246,8 +267,8 @@ class AlarmService : Service() {
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )
-                    // Kısa seslerde sonsuz döngü yok; OnCompletionListener içinde en fazla 3 kez tekrarlanır.
-                    isLooping = false
+                    // Agresif sabah alarmı kullanıcı kapatana kadar (en fazla 10 dk) döngüde çalar.
+                    isLooping = true
                     setDataSource(applicationContext, soundUri)
                     setOnPreparedListener { mp ->
                         if (isStopped || mediaPlayer !== mp) {
@@ -392,9 +413,13 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        val wasActive = !isStopped || _isAlarmActive.value
         isStopped = true
         playbackJob?.cancel()
         playbackJob = null
+        autoStopJob?.cancel()
+        autoStopJob = null
+        _isAlarmActive.value = false
 
         synchronized(this) {
             releaseMediaPlayerLocked()
@@ -430,6 +455,13 @@ class AlarmService : Service() {
         } catch (_: Exception) {
         }
         isForeground = false
+        if (wasActive) {
+            runCatching {
+                sendBroadcast(
+                    Intent(ACTION_ALARM_STOPPED).setPackage(packageName)
+                )
+            }
+        }
         stopSelf()
     }
 

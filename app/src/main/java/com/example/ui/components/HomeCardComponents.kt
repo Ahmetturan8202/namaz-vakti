@@ -276,6 +276,7 @@ fun HomeCardId.icon(): ImageVector = when (this) {
     HomeCardId.QIBLA -> Icons.Outlined.Explore
     HomeCardId.ZIKIR -> Icons.Outlined.TouchApp
     HomeCardId.DAILY_VERSE -> Icons.Outlined.AutoAwesome
+    HomeCardId.ESMAUL_HUSNA -> Icons.Outlined.AutoAwesome
     HomeCardId.MOSQUE_MODE -> Icons.Outlined.Mosque
 }
 

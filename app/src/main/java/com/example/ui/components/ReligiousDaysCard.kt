@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.data.local.AppDatabase
+import com.example.data.local.RamadanHelper
 import com.example.data.local.ReligiousDaysCatalog
 import com.example.data.model.ReligiousCategory
 import com.example.data.model.ReligiousDay
@@ -259,8 +260,16 @@ fun ReligiousDaysCard(
         searchQuery.isBlank() &&
         selectedFilter != TimelineFilter.PAST
 
+    val ramadanStatus = remember(todayDate) { RamadanHelper.resolveStatus(todayDate) }
+    val showRamadanCountdownPill = showNextHero &&
+        !ramadanStatus.isRamadanActive &&
+        ramadanStatus.daysUntilNextRamadan != null &&
+        searchQuery.isBlank() &&
+        selectedFilter != TimelineFilter.PAST
+
     // Liste içinde üst öğelerin indeks offsetini hesapla
-    val topItemsCount = (if (showHeroInList) 1 else 0) + 2 // Hero? + Hicri Şerit + Filtre Çipleri
+    val topItemsCount = (if (showRamadanCountdownPill) 1 else 0) +
+        (if (showHeroInList) 1 else 0) + 2 // RamazanPill? + Hero? + Hicri Şerit + Filtre Çipleri
 
     // Hicri ay hapına dokununca ilgili ay başlığına kaydır
     LaunchedEffect(pendingScrollHijriKey, sections, showHeroInList) {
@@ -304,6 +313,41 @@ fun ReligiousDaysCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = AppDimens.SpaceXL)
         ) {
+            if (showRamadanCountdownPill) {
+                val daysLeft = ramadanStatus.daysUntilNextRamadan ?: 0L
+                item(key = "ramadan_countdown_pill") {
+                    Surface(
+                        shape = RoundedCornerShape(AppDimens.ChipRadius),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("religious_days_ramadan_countdown")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AppDimens.SpaceMD, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NightsStay,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Ramazan'a $daysLeft gün kaldı",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (showHeroInList && nextDay != null) {
                 item(key = "hero_next_day") {
                     ReligiousDayHeroCard(
@@ -416,7 +460,7 @@ fun ReligiousDaysCard(
                             ),
                             modifier = Modifier
                                 .heightIn(min = AppDimens.MinTouchTarget)
-                                .testTag("religious_filter_chip_${filter.name.lowercase()}")
+                                .testTag("religious_filter_chip_${filter.name.lowercase(java.util.Locale.ROOT)}")
                         )
                     }
                 }

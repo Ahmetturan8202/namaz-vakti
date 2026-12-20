@@ -80,16 +80,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.alarm.AlarmFullScreenHelper
+import com.example.alarm.SpecialReminderScheduler
 import com.example.data.local.FeatureTourCatalog
 import com.example.data.local.QuranReadingTracker
+import com.example.data.local.SpecialReminderPreferences
+import com.example.data.local.SpecialReminderSettings
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.update.UpdateManifestInfo
 import com.example.ui.components.FullScreenIntentWarningCard
 import com.example.ui.components.OemAlarmGuidanceCard
+import com.example.ui.components.OverlayPermissionWarningCard
 import com.example.ui.components.SettingsUpdatesGroup
 import com.example.ui.components.coachMarkTarget
 import com.example.ui.components.formatSunriseOffsetDisplay
+import kotlinx.coroutines.launch
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemePreferences
@@ -117,15 +127,27 @@ fun SettingsScreen(
     onUpdateFound: (UpdateManifestInfo) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
+    onOpenImsakiye: () -> Unit = {},
+    onOpenKaza: () -> Unit = {},
+    onOpenPrayerStats: () -> Unit = {},
+    onOpenEsmaulHusna: () -> Unit = {},
     activeCoachMarkTargetKey: String? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     ThemePreferences.ensureInitialized(context)
     val appearance by ThemePreferences.settings.collectAsStateWithLifecycle()
+    val specialPrefs = remember(context) { SpecialReminderPreferences.getInstance(context) }
+    val specialSettings by specialPrefs.settingsFlow.collectAsStateWithLifecycle(
+        initialValue = SpecialReminderSettings()
+    )
     var showDailyGoalDialog by remember { mutableStateOf(false) }
     var canUseFullScreenIntent by remember {
         mutableStateOf(AlarmFullScreenHelper.canUseFullScreenIntent(context))
+    }
+    var canDrawOverlays by remember {
+        mutableStateOf(AlarmFullScreenHelper.canDrawOverlays(context))
     }
     var showFullScreenPermissionDialog by remember { mutableStateOf(false) }
     val showOemGuide = remember { AlarmFullScreenHelper.needsOemAlarmGuide() }
@@ -134,15 +156,20 @@ fun SettingsScreen(
     LifecycleResumeEffect(Unit) {
         QuranReadingTracker.refresh(context)
         canUseFullScreenIntent = AlarmFullScreenHelper.canUseFullScreenIntent(context)
+        canDrawOverlays = AlarmFullScreenHelper.canDrawOverlays(context)
         onPauseOrDispose { }
     }
     val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
 
     LaunchedEffect(activeCoachMarkTargetKey) {
-        if (activeCoachMarkTargetKey == FeatureTourCatalog.ANCHOR_TEST_ALARM_BUTTON) {
-            // Scroll toward "Canlı Test" section near the bottom so the target button is visible.
-            val targetIndex = (listState.layoutInfo.totalItemsCount - 3).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIndex)
+        when (activeCoachMarkTargetKey) {
+            FeatureTourCatalog.ANCHOR_TEST_ALARM_BUTTON -> {
+                val targetIndex = (listState.layoutInfo.totalItemsCount - 3).coerceAtLeast(0)
+                listState.animateScrollToItem(targetIndex)
+            }
+            FeatureTourCatalog.ANCHOR_FRIDAY_REMINDER -> {
+                listState.animateScrollToItem(4)
+            }
         }
     }
 
@@ -222,7 +249,7 @@ fun SettingsScreen(
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = AppDimens.MinTouchTarget)
-                                    .testTag("settings_theme_mode_${mode.name.lowercase()}")
+                                    .testTag("settings_theme_mode_${mode.name.lowercase(java.util.Locale.ROOT)}")
                             ) {
                                 Text(
                                     text = mode.label,
@@ -307,12 +334,172 @@ fun SettingsScreen(
             }
         }
 
+        // 1a. İbadet ve Takip (Paket 2)
+        item {
+            SettingsGroup(title = "İbadet ve Takip") {
+                SettingsListRow(
+                    icon = Icons.Outlined.History,
+                    title = "Kaza Namazlarım",
+                    subtitle = "6 vakit borç takibi, hesaplama sihirbazı ve tahmini bitiş",
+                    onClick = onOpenKaza,
+                    modifier = Modifier.testTag("settings_open_kaza_row")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.BarChart,
+                    title = "Namaz İstatistikleri",
+                    subtitle = "Haftalık/aylık grafikler, seriler ve 3 aylık ısı haritası",
+                    onClick = onOpenPrayerStats,
+                    modifier = Modifier.testTag("settings_open_prayer_stats_row")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = "Esmaül Hüsna (99 İsim)",
+                    subtitle = "Arapça metin, okunuş, anlamlar ve isimle zikir başlatma",
+                    onClick = onOpenEsmaulHusna,
+                    modifier = Modifier.testTag("settings_open_esmaul_husna_row")
+                )
+            }
+        }
+
+        // 1b. Ramazan ve İmsakiye
+        item {
+            SettingsGroup(title = "Ramazan ve İmsakiye") {
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.NightsStay,
+                    title = "Ramazan Modu",
+                    subtitle = "Ramazan ayında ana ekranda iftar/sahur geri sayım kartını göster",
+                    checked = specialSettings.ramadanModeEnabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        scope.launch {
+                            specialPrefs.setRamadanModeEnabled(enabled)
+                            SpecialReminderScheduler.scheduleAll(context)
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_ramadan_mode_switch")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.TableChart,
+                    title = "İmsakiye Tablosu",
+                    subtitle = "Ramazan imsak ve iftar saatlerini görüntüle veya paylaş",
+                    onClick = onOpenImsakiye,
+                    modifier = Modifier.testTag("settings_open_imsakiye_row")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.NotificationsActive,
+                    title = "Sahur Hatırlatıcısı",
+                    subtitle = "İmsaktan ${specialSettings.sahurMinutesBefore} dk önce hatırlat",
+                    checked = specialSettings.sahurReminderEnabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        scope.launch {
+                            specialPrefs.setSahurReminderEnabled(enabled)
+                            SpecialReminderScheduler.scheduleAll(context)
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_sahur_reminder_switch")
+                )
+                if (specialSettings.sahurReminderEnabled) {
+                    MinuteChipsRow(
+                        options = listOf(30, 45, 60, 90),
+                        selected = specialSettings.sahurMinutesBefore,
+                        testTagPrefix = "sahur_offset_chip",
+                        onSelect = { minutes ->
+                            view.performExpressiveTick()
+                            scope.launch {
+                                specialPrefs.setSahurMinutesBefore(minutes)
+                                SpecialReminderScheduler.scheduleAll(context)
+                            }
+                        }
+                    )
+                }
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.AlarmOn,
+                    title = "İftar Bildirimi",
+                    subtitle = "Akşam vaktinde iftar duasıyla bildirim gönder",
+                    checked = specialSettings.iftarReminderEnabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        scope.launch {
+                            specialPrefs.setIftarReminderEnabled(enabled)
+                            SpecialReminderScheduler.scheduleAll(context)
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_iftar_reminder_switch")
+                )
+            }
+        }
+
+        // 1c. Cuma Hatırlatması
+        item {
+            SettingsGroup(
+                title = "Cuma Hatırlatması",
+                modifier = Modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_FRIDAY_REMINDER)
+            ) {
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.Mosque,
+                    title = "Cuma Namazı Hatırlatması",
+                    subtitle = "Cuma günü öğleden ${specialSettings.fridayMinutesBefore} dk önce hatırlat",
+                    checked = specialSettings.fridayReminderEnabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        scope.launch {
+                            specialPrefs.setFridayReminderEnabled(enabled)
+                            SpecialReminderScheduler.scheduleAll(context)
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_friday_reminder_switch")
+                )
+                if (specialSettings.fridayReminderEnabled) {
+                    MinuteChipsRow(
+                        options = listOf(15, 30, 45, 60),
+                        selected = specialSettings.fridayMinutesBefore,
+                        testTagPrefix = "friday_offset_chip",
+                        onSelect = { minutes ->
+                            view.performExpressiveTick()
+                            scope.launch {
+                                specialPrefs.setFridayMinutesBefore(minutes)
+                                SpecialReminderScheduler.scheduleAll(context)
+                            }
+                        }
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        title = "Perşembe Akşamı Kehf Suresi",
+                        subtitle = "Akşam namazı sonrası Kehf suresini hatırlat",
+                        checked = specialSettings.thursdayKehfEnabled,
+                        onCheckedChange = { enabled ->
+                            view.performExpressiveTick()
+                            scope.launch {
+                                specialPrefs.setThursdayKehfEnabled(enabled)
+                                SpecialReminderScheduler.scheduleAll(context)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_thursday_kehf_switch")
+                    )
+                }
+            }
+        }
+
         // 2. Bildirimler & Ezan
         item {
             SettingsGroup(title = "Bildirimler ve Ezan") {
                 if (!canUseFullScreenIntent) {
                     FullScreenIntentWarningCard(
                         onGrantClick = { AlarmFullScreenHelper.openFullScreenIntentSettings(context) },
+                        modifier = Modifier.padding(AppDimens.SpaceMD)
+                    )
+                    SettingsDivider()
+                }
+                if (!canDrawOverlays) {
+                    OverlayPermissionWarningCard(
+                        onGrantClick = { AlarmFullScreenHelper.openOverlayPermissionSettings(context) },
                         modifier = Modifier.padding(AppDimens.SpaceMD)
                     )
                     SettingsDivider()
@@ -824,3 +1011,45 @@ private fun SettingsSwitchRow(
         )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MinuteChipsRow(
+    options: List<Int>,
+    selected: Int,
+    testTagPrefix: String,
+    onSelect: (Int) -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp, end = AppDimens.SpaceMD, bottom = AppDimens.SpaceXS)
+    ) {
+        options.forEach { minutes ->
+            val isSelected = selected == minutes
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(minutes) },
+                label = {
+                    Text(
+                        text = "$minutes dk",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .heightIn(min = AppDimens.MinTouchTarget)
+                    .testTag("${testTagPrefix}_$minutes")
+            )
+        }
+    }
+}
+

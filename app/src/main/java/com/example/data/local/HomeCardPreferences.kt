@@ -17,6 +17,7 @@ enum class HomeCardId(
     QIBLA("qibla", "Kıble Pusulası", false),
     ZIKIR("zikir", "Zikirmatik", false),
     DAILY_VERSE("daily_verse", "Günün Ayeti", true),
+    ESMAUL_HUSNA("esmaul_husna", "Günün Esması", true),
     MOSQUE_MODE("mosque_mode", "Cami Modu", true);
 
     companion object {
@@ -28,8 +29,11 @@ enum class HomeCardId(
             QIBLA,
             ZIKIR,
             DAILY_VERSE,
+            ESMAUL_HUSNA,
             MOSQUE_MODE
         )
+
+        val DEFAULT_HIDDEN: Set<HomeCardId> = setOf(ESMAUL_HUSNA)
 
         fun fromKey(key: String): HomeCardId? = entries.firstOrNull { it.key == key }
     }
@@ -37,7 +41,7 @@ enum class HomeCardId(
 
 data class HomeCardsConfig(
     val order: List<HomeCardId> = HomeCardId.DEFAULT_ORDER,
-    val hiddenIds: Set<HomeCardId> = emptySet()
+    val hiddenIds: Set<HomeCardId> = HomeCardId.DEFAULT_HIDDEN
 ) {
     fun visibleOrderedCards(): List<HomeCardId> = order.filter { it !in hiddenIds }
     fun isVisible(id: HomeCardId): Boolean = id !in hiddenIds
@@ -122,8 +126,9 @@ object HomeCardPreferences {
         return distinct
     }
 
-    private fun parseHidden(csv: String?): Set<HomeCardId> {
-        if (csv.isNullOrBlank()) return emptySet()
+    internal fun parseHidden(csv: String?): Set<HomeCardId> {
+        if (csv == null) return HomeCardId.DEFAULT_HIDDEN
+        if (csv.isBlank()) return emptySet()
         return csv.split(",")
             .mapNotNull { HomeCardId.fromKey(it.trim()) }
             .toSet()

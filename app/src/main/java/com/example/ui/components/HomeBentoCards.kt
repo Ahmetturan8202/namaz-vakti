@@ -523,7 +523,10 @@ fun HomeCardsFeed(
     onOpenQiblaTab: () -> Unit,
     onOpenZikirTab: () -> Unit,
     onOpenMosqueTab: () -> Unit,
-    onOpenCardsEditor: () -> Unit
+    onOpenCardsEditor: () -> Unit,
+    onOpenKaza: () -> Unit = {},
+    onOpenPrayerStats: () -> Unit = {},
+    onOpenEsmaulHusna: (Int?) -> Unit = {}
 ) {
     val visibleCards = remember(cardsConfig) { cardsConfig.visibleOrderedCards() }
 
@@ -582,6 +585,9 @@ fun HomeCardsFeed(
                         onOpenQiblaTab = onOpenQiblaTab,
                         onOpenZikirTab = onOpenZikirTab,
                         onOpenMosqueTab = onOpenMosqueTab,
+                        onOpenKaza = onOpenKaza,
+                        onOpenPrayerStats = onOpenPrayerStats,
+                        onOpenEsmaulHusna = onOpenEsmaulHusna,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -602,6 +608,9 @@ fun HomeCardsFeed(
                         onOpenQiblaTab = onOpenQiblaTab,
                         onOpenZikirTab = onOpenZikirTab,
                         onOpenMosqueTab = onOpenMosqueTab,
+                        onOpenKaza = onOpenKaza,
+                        onOpenPrayerStats = onOpenPrayerStats,
+                        onOpenEsmaulHusna = onOpenEsmaulHusna,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -625,6 +634,9 @@ fun HomeCardsFeed(
                     onOpenQiblaTab = onOpenQiblaTab,
                     onOpenZikirTab = onOpenZikirTab,
                     onOpenMosqueTab = onOpenMosqueTab,
+                    onOpenKaza = onOpenKaza,
+                    onOpenPrayerStats = onOpenPrayerStats,
+                    onOpenEsmaulHusna = onOpenEsmaulHusna,
                     modifier = Modifier.fillMaxWidth()
                 )
                 index += 1
@@ -650,6 +662,9 @@ private fun RenderHomeCard(
     onOpenQiblaTab: () -> Unit,
     onOpenZikirTab: () -> Unit,
     onOpenMosqueTab: () -> Unit,
+    onOpenKaza: () -> Unit,
+    onOpenPrayerStats: () -> Unit,
+    onOpenEsmaulHusna: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (cardId) {
@@ -665,6 +680,8 @@ private fun RenderHomeCard(
         HomeCardId.PRAYER_TRACKING -> PrayerTrackingBentoTile(
             today = today,
             isLoadingTimes = isLoading,
+            onOpenKaza = onOpenKaza,
+            onOpenPrayerStats = onOpenPrayerStats,
             modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_PRAYER_TRACKING)
         )
 
@@ -696,6 +713,11 @@ private fun RenderHomeCard(
         HomeCardId.DAILY_VERSE -> DailyVerseBentoTile(
             onOpenKuranAtPage = onOpenKuranAtPage,
             modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_DAILY_VERSE)
+        )
+
+        HomeCardId.ESMAUL_HUSNA -> EsmaulHusnaBentoTile(
+            onOpenEsmaulHusna = onOpenEsmaulHusna,
+            modifier = modifier
         )
 
         HomeCardId.MOSQUE_MODE -> QuickSilenceShortcutCard(

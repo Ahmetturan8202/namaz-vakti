@@ -101,6 +101,7 @@ open class PrayerPopupActivity : ComponentActivity() {
             KeyEvent.KEYCODE_POWER -> {
                 Log.d("PrayerPopupActivity", "Hardware volume/power key pressed ($keyCode), muting audio immediately")
                 stopSound()
+                cancelActiveNotification()
             }
         }
         return super.onKeyDown(keyCode, event)
@@ -219,11 +220,7 @@ open class PrayerPopupActivity : ComponentActivity() {
         }
     }
 
-    private fun dismissPopup() {
-        timeoutHandler.removeCallbacks(timeoutRunnable)
-        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
-        screenWakeLock = null
-        stopSound()
+    private fun cancelActiveNotification() {
         try {
             val prayerName = intent.getStringExtra(AlarmScheduler.EXTRA_PRAYER_NAME) ?: "Namaz"
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -231,8 +228,16 @@ open class PrayerPopupActivity : ComponentActivity() {
             manager?.cancel(prayerName.hashCode() + 3000)
             manager?.cancel(com.example.notification.NotificationHelper.TEST_NOTIFICATION_ID)
         } catch (e: Exception) {
-            Log.e("PrayerPopupActivity", "Error cancelling notification on dismiss", e)
+            Log.e("PrayerPopupActivity", "Error cancelling notification", e)
         }
+    }
+
+    private fun dismissPopup() {
+        timeoutHandler.removeCallbacks(timeoutRunnable)
+        AlarmFullScreenHelper.releaseWakeLockSafely(screenWakeLock)
+        screenWakeLock = null
+        stopSound()
+        cancelActiveNotification()
         finish()
     }
 
@@ -253,13 +258,10 @@ open class PrayerPopupActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 setShowWhenLocked(true)
                 setTurnScreenOn(true)
-                val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                keyguardManager?.requestDismissKeyguard(this, null)
             } else {
                 @Suppress("DEPRECATION")
                 window?.addFlags(
                     WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                        WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                         WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                 )
             }

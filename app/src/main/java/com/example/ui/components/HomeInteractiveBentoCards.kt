@@ -164,7 +164,7 @@ fun QiblaBentoTile(
 
     DisposableEffect(isResumed, isInViewport) {
         if (isResumed && isInViewport) {
-            compassManager.startListening()
+            compassManager.startListening(requestLocationUpdates = false)
         } else {
             compassManager.stopListening()
         }

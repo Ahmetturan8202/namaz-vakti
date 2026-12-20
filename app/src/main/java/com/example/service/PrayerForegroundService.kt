@@ -249,7 +249,9 @@ class PrayerForegroundService : Service() {
 
     private fun buildNotification(prayerDay: PrayerDayEntity, nextTarget: NextPrayerTarget): Notification {
         val nextName = nextTarget.name
-        val headerText = "Sıradaki: ${nextName.uppercase()} • ${nextTarget.timeText}"
+        val trLocale = java.util.Locale.forLanguageTag("tr")
+        val nextNameUpper = nextName.uppercase(trLocale)
+        val headerText = "Sıradaki: $nextNameUpper • ${nextTarget.timeText}"
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -291,13 +293,13 @@ class PrayerForegroundService : Service() {
 
         try {
             val collapsedView = RemoteViews(packageName, R.layout.notification_prayer_collapsed).apply {
-                setTextViewText(R.id.notif_collapsed_next_name, nextName.uppercase())
+                setTextViewText(R.id.notif_collapsed_next_name, nextNameUpper)
                 setChronometer(R.id.notif_collapsed_countdown, chronometerBase, null, true)
                 setChronometerCountDown(R.id.notif_collapsed_countdown, true)
             }
 
             val expandedView = RemoteViews(packageName, R.layout.notification_prayer_expanded).apply {
-                setTextViewText(R.id.notif_expanded_next_name, nextName.uppercase())
+                setTextViewText(R.id.notif_expanded_next_name, nextNameUpper)
                 setTextViewText(R.id.notif_expanded_location, locationText)
                 setChronometer(R.id.notif_expanded_countdown, chronometerBase, null, true)
                 setChronometerCountDown(R.id.notif_expanded_countdown, true)

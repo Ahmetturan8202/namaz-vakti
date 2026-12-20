@@ -7,8 +7,13 @@ enum class FeatureTourTargetScreen {
     HOME,
     QIBLA,
     ZIKIR,
+    TESBIHAT,
     MOSQUE,
     RELIGIOUS_DAYS,
+    IMSAKIYE,
+    KAZA_NAMAZI,
+    ESMAUL_HUSNA,
+    PRAYER_STATS,
     WIDGET_GUIDE,
     SETTINGS
 }
@@ -51,6 +56,8 @@ object FeatureTourCatalog {
     const val ANCHOR_MOSQUE_CARD = "mosque_card"
     const val ANCHOR_RELIGIOUS_DAYS_CARD = "religious_days_card"
     const val ANCHOR_TEST_ALARM_BUTTON = "test_alarm_button"
+    const val ANCHOR_FRIDAY_REMINDER = "friday_reminder_section"
+    const val ANCHOR_TESBIHAT_TAB = "tesbihat_mode_tab"
 
     val entries: List<FeatureTourEntry> = listOf(
         // v103 — Etkileşimli Ana Ekran Kartları
@@ -136,6 +143,67 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_TEST_ALARM_BUTTON,
             coachMarkTitle = "Alarmı Test Et",
             coachMarkMessage = "Bu düğmeyle 10 saniye sonrasına test alarmı kurup ekranı kilitleyerek uyanma davranışını deneyebilirsiniz."
+        ),
+        // v107 — Ramazan Modu, Cuma Hatırlatması ve Tesbihat Rehberi
+        FeatureTourEntry(
+            id = "ramadan_mode_imsakiye_v107",
+            versionCode = 107,
+            title = "Ramazan Modu ve İmsakiye",
+            description = "Ramazan boyunca ana ekranda iftar/sahur geri sayımı, tam aylık imsakiye tablosu ve sahur/iftar bildirimleri otomatik açılır.",
+            targetScreen = FeatureTourTargetScreen.IMSAKIYE,
+            targetKey = ANCHOR_RELIGIOUS_DAYS_CARD,
+            coachMarkTitle = "Ramazan İmsakiyesi",
+            coachMarkMessage = "Ramazan günleri için imsak ve iftar saatlerini görüntüleyin ve metin olarak paylaşın."
+        ),
+        FeatureTourEntry(
+            id = "friday_reminder_v107",
+            versionCode = 107,
+            title = "Cuma ve Kehf Hatırlatması",
+            description = "Cuma öğleden önce namaz hatırlatması ve isteğe bağlı Perşembe akşamı Kehf suresi bildirimi.",
+            targetScreen = FeatureTourTargetScreen.SETTINGS,
+            targetKey = ANCHOR_FRIDAY_REMINDER,
+            coachMarkTitle = "Cuma Hatırlatması",
+            coachMarkMessage = "Cuma hatırlatma süresini ve Perşembe akşamı Kehf suresi bildirimini buradan ayarlayabilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "tesbihat_guide_v107",
+            versionCode = 107,
+            title = "Namaz Sonrası Tesbihat Rehberi",
+            description = "Arapça metin, okunuş, anlam ve otomatik ilerleyen sayaçla adım adım namaz tesbihatı.",
+            targetScreen = FeatureTourTargetScreen.TESBIHAT,
+            targetKey = ANCHOR_TESBIHAT_TAB,
+            coachMarkTitle = "Tesbihat Rehberi",
+            coachMarkMessage = "Farz namaz sonrasında üst sekmeden Tesbihat rehberine geçerek adımları takip edebilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "kaza_prayer_tracking_v107",
+            versionCode = 107,
+            title = "Kaza Namazı Takibi",
+            description = "Sabah, Öğle, İkindi, Akşam, Yatsı ve Vitir borçlarınızı takip edin, tarih aralığından otomatik hesaplayın ve günlük ilerlemenizi görün.",
+            targetScreen = FeatureTourTargetScreen.KAZA_NAMAZI,
+            targetKey = ANCHOR_PRAYER_TRACKING,
+            coachMarkTitle = "Kaza Namazlarım",
+            coachMarkMessage = "Her vakit için büyük +/- düğmeleriyle borcunuzu güncelleyin veya sihirbazla hesaplayın."
+        ),
+        FeatureTourEntry(
+            id = "esmaul_husna_v107",
+            versionCode = 107,
+            title = "Esmaül Hüsna (99 İsim)",
+            description = "Allah'ın 99 güzel ismini Arapça metin, okunuş ve anlamlarıyla inceleyin; seçtiğiniz isimle doğrudan zikir başlatın.",
+            targetScreen = FeatureTourTargetScreen.ESMAUL_HUSNA,
+            targetKey = ANCHOR_ZIKIR_CARD,
+            coachMarkTitle = "Esmaül Hüsna",
+            coachMarkMessage = "Arama ve ızgara/liste görünümüyle isimleri keşfedin, 'Bu isimle zikret' ile Zikirmatik'te açın."
+        ),
+        FeatureTourEntry(
+            id = "prayer_statistics_v107",
+            versionCode = 107,
+            title = "Namaz İstatistikleri",
+            description = "Haftalık ve aylık grafikler, mevcut/en uzun seri, vakit bazlı yüzdeler ve son 3 aylık ısı haritasıyla takibinizi analiz edin.",
+            targetScreen = FeatureTourTargetScreen.PRAYER_STATS,
+            targetKey = ANCHOR_PRAYER_TRACKING,
+            coachMarkTitle = "İstatistikler",
+            coachMarkMessage = "Namaz Takibi kartındaki grafik simgesine dokunarak detaylı istatistikleri görüntüleyin."
         )
     )
 

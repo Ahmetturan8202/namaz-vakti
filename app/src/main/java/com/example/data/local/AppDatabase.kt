@@ -8,6 +8,7 @@ import com.example.data.local.dao.AlarmSettingsDao
 import com.example.data.local.dao.CustomDhikrDao
 import com.example.data.local.dao.DailyVerseDao
 import com.example.data.local.dao.DhikrDao
+import com.example.data.local.dao.KazaPrayerDao
 import com.example.data.local.dao.MosqueDao
 import com.example.data.local.dao.PrayerDao
 import com.example.data.local.dao.PrayerTrackingDao
@@ -16,6 +17,7 @@ import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.CustomDhikrEntity
 import com.example.data.local.entity.DailyVerseCacheEntity
 import com.example.data.local.entity.DhikrEntity
+import com.example.data.local.entity.KazaPrayerEntity
 import com.example.data.local.entity.MosqueEntity
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.data.local.entity.PrayerTrackingEntity
@@ -39,9 +41,10 @@ import com.example.data.local.entity.QuranTextSurahEntity
         QuranTextPageEntity::class,
         QuranTextSurahEntity::class,
         PrayerTrackingEntity::class,
-        DailyVerseCacheEntity::class
+        DailyVerseCacheEntity::class,
+        KazaPrayerEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -53,6 +56,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun quranDao(): QuranDao
     abstract fun prayerTrackingDao(): PrayerTrackingDao
     abstract fun dailyVerseDao(): DailyVerseDao
+    abstract fun kazaPrayerDao(): KazaPrayerDao
 
     companion object {
         @Volatile
@@ -121,9 +125,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `kaza_prayers` (
+                        `prayerKey` TEXT NOT NULL,
+                        `remainingCount` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`prayerKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         internal fun configureBuilder(builder: Builder<AppDatabase>): Builder<AppDatabase> {
             return builder
-                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5, 6, 7, 8, 9)
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = false)
         }

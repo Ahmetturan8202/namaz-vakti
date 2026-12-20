@@ -271,10 +271,12 @@ class HomeBentoFeaturesTest {
                 HomeCardId.QIBLA,
                 HomeCardId.ZIKIR,
                 HomeCardId.DAILY_VERSE,
+                HomeCardId.ESMAUL_HUSNA,
                 HomeCardId.MOSQUE_MODE
             ),
             defaultConfig.order
         )
+        assertFalse(defaultConfig.isVisible(HomeCardId.ESMAUL_HUSNA))
         assertEquals(8, defaultConfig.visibleOrderedCards().size)
 
         HomeCardPreferences.setCardVisible(context, HomeCardId.MOSQUE_MODE, false)
@@ -285,7 +287,7 @@ class HomeBentoFeaturesTest {
         assertNotNull(reloaded)
         assertFalse(reloaded.isVisible(HomeCardId.MOSQUE_MODE))
         assertEquals(HomeCardId.QURAN, reloaded.order.first())
-        assertEquals(8, reloaded.order.size)
+        assertEquals(9, reloaded.order.size)
         assertEquals(7, reloaded.visibleOrderedCards().size)
     }
 

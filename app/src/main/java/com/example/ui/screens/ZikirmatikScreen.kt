@@ -103,12 +103,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.util.concurrent.CancellationException
 
+enum class ZikirMode {
+    ZIKIRMATIK,
+    TESBIHAT
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZikirmatikScreen(
     onNavigateBack: () -> Unit,
     bottomContentPadding: Dp = AppDimens.FloatingBottomBarSpace,
-    viewModel: ZikirmatikViewModel = viewModel()
+    viewModel: ZikirmatikViewModel = viewModel(),
+    activeMode: ZikirMode = ZikirMode.ZIKIRMATIK,
+    onModeChange: ((ZikirMode) -> Unit)? = null
 ) {
     PredictiveBackHandler { progress ->
         try {
@@ -130,6 +137,18 @@ fun ZikirmatikScreen(
     var showPresetSheet by remember { mutableStateOf(false) }
     var showCustomTargetDialog by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
+    var localMode by remember { mutableStateOf(activeMode) }
+    LaunchedEffect(activeMode) {
+        if (onModeChange != null) localMode = activeMode
+    }
+    val selectedMode = if (onModeChange != null) activeMode else localMode
+    val setMode: (ZikirMode) -> Unit = { mode ->
+        if (onModeChange != null) {
+            onModeChange(mode)
+        } else {
+            localMode = mode
+        }
+    }
 
     val vibrator = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -224,6 +243,54 @@ fun ZikirmatikScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
         ) {
+            // Top segmented switch: Zikirmatik / Tesbihat
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("zikir_mode_segmented_bar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ZikirModeSegmentPill(
+                        label = "Zikirmatik",
+                        selected = selectedMode == ZikirMode.ZIKIRMATIK,
+                        onClick = {
+                            view.performExpressiveTick()
+                            setMode(ZikirMode.ZIKIRMATIK)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("zikir_mode_tab_zikirmatik")
+                    )
+                    ZikirModeSegmentPill(
+                        label = "Tesbihat",
+                        selected = selectedMode == ZikirMode.TESBIHAT,
+                        onClick = {
+                            view.performExpressiveTick()
+                            setMode(ZikirMode.TESBIHAT)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("zikir_mode_tab_tesbihat")
+                    )
+                }
+            }
+
+            if (selectedMode == ZikirMode.TESBIHAT) {
+                TesbihatContent(
+                    onTriggerVibrate = { milestone -> triggerHardwareVibrate(milestone) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            } else {
             // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -510,6 +577,7 @@ fun ZikirmatikScreen(
                     }
                 }
             }
+            } // end ZikirMode.ZIKIRMATIK branch
         }
     }
 
@@ -801,3 +869,30 @@ fun ZikirmatikScreen(
         }
     }
 }
+
+@Composable
+private fun ZikirModeSegmentPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.heightIn(min = AppDimens.MinTouchTarget)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

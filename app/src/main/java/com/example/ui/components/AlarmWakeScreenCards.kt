@@ -95,6 +95,64 @@ fun FullScreenIntentWarningCard(
 }
 
 @Composable
+fun OverlayPermissionWarningCard(
+    onGrantClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("overlay_permission_warning_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppDimens.SpaceMD),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = "Uyarı",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Diğer uygulamaların üzerinde gösterme izni gerekli",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+            Text(
+                text = "Android 10+ cihazlarda alarm çaldığında ekranın arka plandan doğrudan açılabilmesi için bu izni vermeniz gerekir.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+            )
+            Button(
+                onClick = onGrantClick,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = AppDimens.MinTouchTarget)
+                    .testTag("overlay_permission_grant_button")
+            ) {
+                Text("İzin ver")
+            }
+        }
+    }
+}
+
+@Composable
 fun OemAlarmGuidanceCard(
     isIgnoringBattery: Boolean,
     onOpenOemSettings: () -> Unit,

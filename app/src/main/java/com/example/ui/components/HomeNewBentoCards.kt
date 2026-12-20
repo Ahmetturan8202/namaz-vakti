@@ -23,10 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +73,10 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.DailyTrackingBarPoint
 import com.example.data.local.DailyVerseContent
 import com.example.data.local.DailyVerseRepository
+import com.example.data.local.EsmaulHusnaCatalog
+import com.example.data.local.KazaPrayerLogic
+import com.example.data.local.KazaPrayerRepository
+import com.example.data.local.KazaPromptPreferences
 import com.example.data.local.PrayerTrackingLogic
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.data.local.entity.PrayerTrackingEntity
@@ -96,18 +105,24 @@ import java.time.LocalTime
 fun PrayerTrackingBentoTile(
     today: PrayerDayEntity?,
     isLoadingTimes: Boolean,
+    onOpenKaza: () -> Unit = {},
+    onOpenPrayerStats: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val dao = remember(context) { AppDatabase.getInstance(context).prayerTrackingDao() }
+    val db = remember(context) { AppDatabase.getInstance(context) }
+    val dao = remember(db) { db.prayerTrackingDao() }
+    val kazaRepo = remember(db) { KazaPrayerRepository(db.kazaPrayerDao()) }
 
     var isResumed by remember { mutableStateOf(false) }
     var isInViewport by remember { mutableStateOf(true) }
     var nowDate by remember { mutableStateOf(LocalDate.now()) }
     var nowTime by remember { mutableStateOf(LocalTime.now()) }
     var showSevenDayChart by remember { mutableStateOf(false) }
+    var showCardMenu by remember { mutableStateOf(false) }
+    var kazaPromptHandled by remember { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         isResumed = true
@@ -141,10 +156,16 @@ fun PrayerTrackingBentoTile(
         PrayerTrackingLogic.calculateStreak(recentRecords, nowDate)
     }
     val completedToday = todayRecord?.completedCount() ?: 0
+    val missedSuggestion = remember(recentRecords, nowDate) {
+        KazaPrayerLogic.findMissedPrayersFromPastDays(recentRecords, nowDate)
+    }
+    val canPromptToday = remember(todayIso, kazaPromptHandled) {
+        !kazaPromptHandled && KazaPromptPreferences.shouldPromptToday(context, todayIso)
+    }
 
     BentoCardShell(
-        onLongClick = { showSevenDayChart = true },
-        contentDescriptionText = "Namaz takibi. Bugün $completedToday / 5 vakit işaretlendi. Seri $streakDays gün. Son 7 gün grafiği için basılı tutun.",
+        onLongClick = onOpenPrayerStats,
+        contentDescriptionText = "Namaz takibi. Bugün $completedToday / 5 vakit işaretlendi. Seri $streakDays gün. İstatistikler için basılı tutun.",
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
@@ -192,16 +213,67 @@ fun PrayerTrackingBentoTile(
                     IconButton(
                         onClick = {
                             view.performExpressiveTick()
-                            showSevenDayChart = true
+                            onOpenPrayerStats()
                         },
                         modifier = Modifier.testTag("prayer_tracking_chart_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.BarChart,
-                            contentDescription = "Son 7 gün grafiğini aç",
+                            contentDescription = "Namaz istatistiklerini aç",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = {
+                                view.performExpressiveTick()
+                                showCardMenu = true
+                            },
+                            modifier = Modifier.testTag("prayer_tracking_menu_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Namaz takibi menüsü",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showCardMenu,
+                            onDismissRequest = { showCardMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Kaza Namazlarım") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.History,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                onClick = {
+                                    showCardMenu = false
+                                    onOpenKaza()
+                                },
+                                modifier = Modifier.testTag("prayer_tracking_menu_kaza")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("İstatistikler") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BarChart,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                onClick = {
+                                    showCardMenu = false
+                                    onOpenPrayerStats()
+                                },
+                                modifier = Modifier.testTag("prayer_tracking_menu_stats")
+                            )
+                        }
                     }
                 }
             }
@@ -237,15 +309,13 @@ fun PrayerTrackingBentoTile(
                     PrayerTrackingCircleItem(
                         slot = slot,
                         onToggle = {
-                            val current = todayRecord ?: PrayerTrackingEntity(dateIso = todayIso)
-                            val updated = current.withPrayerToggled(slot.key)
-                            if (updated.isPrayerDone(slot.key)) {
-                                view.performExpressiveConfirm()
-                            } else {
-                                view.performExpressiveTick()
-                            }
                             scope.launch {
-                                dao.upsertDay(updated)
+                                val updated = dao.togglePrayer(todayIso, slot.key)
+                                if (updated?.isPrayerDone(slot.key) == true) {
+                                    view.performExpressiveConfirm()
+                                } else {
+                                    view.performExpressiveTick()
+                                }
                             }
                         },
                         modifier = Modifier
@@ -264,7 +334,7 @@ fun PrayerTrackingBentoTile(
                     text = if (completedToday == 5) {
                         "Maşallah, bugünün tüm vakitleri tamamlandı"
                     } else {
-                        "Vakti giren namazı işaretleyin · 7 gün için basılı tut"
+                        "Vakti giren namazı işaretleyin · İstatistikler için basılı tut"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -272,6 +342,62 @@ fun PrayerTrackingBentoTile(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            if (missedSuggestion != null && canPromptToday) {
+                Surface(
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("kaza_suggestion_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${missedSuggestion.dateIso} tarihinde ${missedSuggestion.totalCount} vakit işaretlenmemiş. Kazaya ekle?",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                view.performExpressiveTick()
+                                KazaPromptPreferences.markHandledToday(context, todayIso)
+                                kazaPromptHandled = true
+                            },
+                            modifier = Modifier
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("kaza_suggestion_dismiss_button")
+                        ) {
+                            Text("Geç")
+                        }
+                        TextButton(
+                            onClick = {
+                                view.performExpressiveConfirm()
+                                val deltas = missedSuggestion.prayerKeys.associateWith { 1 }
+                                KazaPromptPreferences.markHandledToday(context, todayIso)
+                                kazaPromptHandled = true
+                                scope.launch {
+                                    kazaRepo.addCounts(deltas)
+                                }
+                            },
+                            modifier = Modifier
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("kaza_suggestion_confirm_button")
+                        ) {
+                            Text("Ekle", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -674,3 +800,86 @@ fun DailyVerseBentoTile(
         }
     }
 }
+
+/**
+ * İSTEĞE BAĞLI KART: Günün Esması (Esmaül Hüsna)
+ * Varsayılan olarak gizlidir; 'Kartları düzenle' menüsünden açılabilir.
+ */
+@Composable
+fun EsmaulHusnaBentoTile(
+    onOpenEsmaulHusna: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val todayDate = remember { LocalDate.now() }
+    val item = remember(todayDate) { EsmaulHusnaCatalog.esmaForDate(todayDate) }
+
+    BentoCardShell(
+        onClick = { onOpenEsmaulHusna(item.number) },
+        contentDescriptionText = "Günün esması: ${item.turkish}. ${item.meaning}. Tüm 99 ismi açmak için dokunun.",
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_bento_esmaul_husna")
+    ) {
+        BentoCardHeaderRow(
+            icon = Icons.Outlined.AutoAwesome,
+            title = "Günün Esması",
+            trailing = {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = "#${item.number} / 99",
+                        style = TabularNumberSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceMD)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = item.turkish,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.meaning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "99 ismi gör ve zikret",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = item.arabic,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+

@@ -55,6 +55,32 @@ object AlarmFullScreenHelper {
 
     fun shouldShowFullScreenIntentWarning(context: Context): Boolean = !canUseFullScreenIntent(context)
 
+    fun canDrawOverlays(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Settings.canDrawOverlays(context)
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to check canDrawOverlays", e)
+                true
+            }
+        } else {
+            true
+        }
+    }
+
+    fun shouldShowOverlayPermissionWarning(context: Context): Boolean = !canDrawOverlays(context)
+
+    fun openOverlayPermissionSettings(context: Context) {
+        val packageUri = Uri.parse("package:${context.packageName}")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (tryStartActivity(context, intent)) return
+        }
+        openAppDetailsSettings(context)
+    }
+
     fun openFullScreenIntentSettings(context: Context) {
         val packageUri = Uri.parse("package:${context.packageName}")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -163,8 +189,8 @@ object AlarmFullScreenHelper {
         val pkg = context.packageName
         val family = detectOemFamily(manufacturer)
         val commonSteps = listOf(
+            "Yukarıdaki 'Diğer uygulamaların üzerinde gösterme' iznini verin (Android 10+ arka plandan alarm ekranını doğrudan açar).",
             "Uygulama izinlerinden 'Kilit ekranında göster' iznini açın.",
-            "'Arka planda açılır pencere / Diğer uygulamaların üzerinde göster' iznini verin.",
             "'Otomatik başlatma' (Auto-start) seçeneğini etkinleştirin.",
             "Pil optimizasyonunu kapatarak arka planda kısıtlamayı kaldırın."
         )

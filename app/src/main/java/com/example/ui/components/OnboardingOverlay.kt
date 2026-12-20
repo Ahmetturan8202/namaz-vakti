@@ -115,6 +115,7 @@ fun OnboardingOverlay(
     var notificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var exactAlarmGranted by remember { mutableStateOf(hasExactAlarmPermission(context)) }
     var fullScreenIntentGranted by remember { mutableStateOf(AlarmFullScreenHelper.canUseFullScreenIntent(context)) }
+    var overlayPermissionGranted by remember { mutableStateOf(AlarmFullScreenHelper.canDrawOverlays(context)) }
     var dndGranted by remember { mutableStateOf(MosqueGeofenceManager.hasNotificationPolicyAccess(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -122,6 +123,7 @@ fun OnboardingOverlay(
         notificationGranted = hasNotificationPermission(context)
         exactAlarmGranted = hasExactAlarmPermission(context)
         fullScreenIntentGranted = AlarmFullScreenHelper.canUseFullScreenIntent(context)
+        overlayPermissionGranted = AlarmFullScreenHelper.canDrawOverlays(context)
         dndGranted = MosqueGeofenceManager.hasNotificationPolicyAccess(context)
     }
 
@@ -337,6 +339,18 @@ fun OnboardingOverlay(
                                         testTag = "onboarding_fullscreen_intent_permission_button"
                                     )
                                 }
+                                PermissionActionCard(
+                                    granted = overlayPermissionGranted,
+                                    grantedText = "Diğer uygulamaların üzerinde gösterme açık",
+                                    buttonLabel = "Üzerinde Gösterme İzni",
+                                    icon = Icons.Outlined.Alarm,
+                                    helperText = "Alarm çaldığında arka plandan alarm ekranının doğrudan açılmasını sağlar.",
+                                    onClick = {
+                                        view.performExpressiveTick()
+                                        AlarmFullScreenHelper.openOverlayPermissionSettings(context)
+                                    },
+                                    testTag = "onboarding_overlay_permission_button"
+                                )
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                                     FeatureHighlightPill(
                                         icon = Icons.Outlined.Alarm,

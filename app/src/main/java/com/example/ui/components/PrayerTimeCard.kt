@@ -64,7 +64,7 @@ fun PrayerTimeCard(
         border = BorderStroke(if (isActive) 1.2.dp else 1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .testTag("prayer_card_${name.lowercase()}")
+            .testTag("prayer_card_${name.lowercase(java.util.Locale.ROOT)}")
     ) {
         Row(
             modifier = Modifier
@@ -200,7 +200,7 @@ fun PrayerTimeCard(
                             if (notificationEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
                             CircleShape
                         )
-                        .testTag("notification_toggle_${name.lowercase()}")
+                        .testTag("notification_toggle_${name.lowercase(java.util.Locale.ROOT)}")
                 ) {
                     Icon(
                         imageVector = if (notificationEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
@@ -251,7 +251,7 @@ fun CompactPrayerGridCell(
         color = cardBg,
         border = BorderStroke(if (isActive) 1.2.dp else 1.dp, borderColor),
         modifier = modifier
-            .testTag("prayer_compact_${name.lowercase()}")
+            .testTag("prayer_compact_${name.lowercase(java.util.Locale.ROOT)}")
     ) {
         Row(
             modifier = Modifier
@@ -311,7 +311,7 @@ fun CompactPrayerGridCell(
                     onClick = onToggleNotification,
                     modifier = Modifier
                         .size(24.dp)
-                        .testTag("toggle_bell_${name.lowercase()}")
+                        .testTag("toggle_bell_${name.lowercase(java.util.Locale.ROOT)}")
                 ) {
                     Icon(
                         imageVector = if (notificationEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,

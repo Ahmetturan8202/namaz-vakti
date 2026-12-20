@@ -418,7 +418,7 @@ private fun ScrollableWheel(
 
         // Label indication in the background
         Text(
-            text = label.uppercase(),
+            text = label.uppercase(java.util.Locale.forLanguageTag("tr")),
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),

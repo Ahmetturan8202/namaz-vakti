@@ -22,14 +22,22 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Calendar
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -77,9 +85,11 @@ class PrayerRepository(
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun getTodayFlow(): Flow<PrayerDayEntity?> {
-        val todayStr = getTodayDateString()
-        return prayerDao.getDayFlow(todayStr)
+        return currentDateFlow()
+            .distinctUntilChanged()
+            .flatMapLatest { todayStr -> prayerDao.getDayFlow(todayStr) }
     }
 
     suspend fun getTodayEntity(): PrayerDayEntity? {
@@ -622,6 +632,25 @@ class PrayerRepository(
             }
 
             return DiyanetResolutionResult.DistrictNotFound(city)
+        }
+        /**
+         * Emits current ISO date (YYYY-MM-DD) immediately and emits again right after each midnight rollover.
+         */
+        fun currentDateFlow(
+            nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
+            delayFn: suspend (Long) -> Unit = { delay(it) },
+            maxEmissions: Int = Int.MAX_VALUE
+        ): Flow<String> = flow {
+            var emissions = 0
+            while (emissions < maxEmissions) {
+                val now = nowProvider()
+                emit(now.toLocalDate().toString())
+                emissions++
+                if (emissions >= maxEmissions) break
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L) + 250L
+                delayFn(millisUntilMidnight)
+            }
         }
     }
 }

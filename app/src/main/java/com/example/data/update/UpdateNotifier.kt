@@ -20,6 +20,7 @@ object UpdateNotifier {
     const val CHANNEL_ID_UPDATES = "channel_app_updates"
     const val UPDATE_NOTIFICATION_ID = 7001
     const val INSTALL_CONFIRM_NOTIFICATION_ID = 7002
+    const val UPDATE_FAILED_NOTIFICATION_ID = 7003
 
     const val ACTION_START_IN_APP_UPDATE = "com.example.ACTION_START_IN_APP_UPDATE"
 
@@ -120,6 +121,88 @@ object UpdateNotifier {
             manager?.notify(INSTALL_CONFIRM_NOTIFICATION_ID, notification)
         } catch (e: Exception) {
             Log.w(TAG, "Failed showing install confirmation notification", e)
+        }
+    }
+
+    fun showManualUpdateLinkNotification(context: Context, info: UpdateManifestInfo) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        ensureChannelCreated(context)
+        val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.apkUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            UPDATE_FAILED_NOTIFICATION_ID,
+            viewIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val message = "Otomatik kurulum tamamlanamadı. Sürüm ${info.versionName} dosyasını tarayıcıdan indirmek için dokunun."
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setContentTitle("Güncelleme elle indirilmeli")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(UPDATE_FAILED_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed showing manual update link notification", e)
+        }
+    }
+
+    fun showConflictReinstallNotification(context: Context, info: UpdateManifestInfo?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        ensureChannelCreated(context)
+        val openIntent = if (info != null && info.apkUrl.isNotBlank()) {
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.apkUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            UPDATE_FAILED_NOTIFICATION_ID + 1,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val message = "Uyumsuzluk veya imza çakışması nedeniyle kurulum yapılamadı. Uygulamayı kaldırıp yeniden kurun."
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setContentTitle("Uygulamayı kaldırıp yeniden kurun")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(UPDATE_FAILED_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed showing conflict reinstall notification", e)
         }
     }
 

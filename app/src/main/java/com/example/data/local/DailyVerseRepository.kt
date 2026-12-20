@@ -55,13 +55,18 @@ class DailyVerseRepository(
             val mushafPage = spec.mushafPage
             val cached = dailyVerseDao.getByKey(spec.verseKey)
 
-            // 1. Öncelik: Yerel QuranTextPageEntity önbelleği; yoksa (izinliyse) API
-            val localCachedPage = quranDao.getTextPageDirect(mushafPage)
+            // 1. Öncelik: Yerel önbellek (Medine: apiPage, Amme: sure aralığı); yoksa (izinliyse) API
+            val textApiPage = QuranPdfPageMapper.mushafPageToTextApiPage(mushafPage)
+            val isLocallyCached = if (textApiPage != null) {
+                quranDao.getTextPageDirect(textApiPage) != null
+            } else {
+                val range = QuranPdfPageMapper.ayahRangeForMushafPage(mushafPage)
+                (range.startSurah..range.endSurah).all { surahNum ->
+                    quranDao.getTextSurahDirect(surahNum) != null
+                }
+            }
             val pageAyahs = when {
-                localCachedPage != null -> runCatching {
-                    textRepository.getPageAyahs(mushafPage).getOrNull()
-                }.getOrNull()
-                allowNetwork -> runCatching {
+                isLocallyCached || allowNetwork -> runCatching {
                     textRepository.getPageAyahs(mushafPage).getOrNull()
                 }.getOrNull()
                 else -> null

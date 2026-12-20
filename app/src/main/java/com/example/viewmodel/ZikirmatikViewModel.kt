@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -86,23 +86,24 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
             Log.w("ZikirmatikVM", "Could not init ToneGenerator", e)
         }
 
-        viewModelScope.launch {
-            dhikrDao.getDhikrFlow(1).collectLatest { entity ->
-                if (entity != null) {
-                    _dhikrState.value = entity
-                } else {
-                    val initial = DhikrEntity(
-                        id = 1,
-                        title = "Sübhanallah",
-                        arabicText = "سُبْحَانَ اللَّهِ",
-                        count = 0,
-                        target = 99,
-                        totalCount = 0L
-                    )
-                    dhikrDao.insertOrUpdate(initial)
-                    _dhikrState.value = initial
+        viewModelScope.launch(Dispatchers.IO) {
+            dhikrDao.insertIfAbsent(
+                DhikrEntity(
+                    id = 1,
+                    title = "Sübhanallah",
+                    arabicText = "سُبْحَانَ اللَّهِ",
+                    count = 0,
+                    target = 99,
+                    totalCount = 0L
+                )
+            )
+            dhikrDao.getDhikrFlow(1)
+                .distinctUntilChanged()
+                .collect { entity ->
+                    if (entity != null) {
+                        _dhikrState.value = entity
+                    }
                 }
-            }
         }
     }
 
@@ -135,95 +136,62 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /**
-     * Increments count, triggers sound & haptics based on user settings,
-     * and saves immediately to Room DB.
+     * Atomically increments count in Room DB so rapid taps never overwrite each other.
+     * UI state updates strictly from the Room Flow emission.
      */
     fun incrementCount() {
-        val current = _dhikrState.value
-        val nextCount = current.count + 1
-        val newTotal = current.totalCount + 1
-
-        // Play click sound if enabled
         playClickSound()
 
-        // Trigger vibration if enabled
-        if (_isVibrationEnabled.value) {
-            val hapticType = when {
-                nextCount == 99 || (current.target > 0 && nextCount == current.target) -> DhikrHapticFeedback.LongMilestone
-                nextCount == 33 || nextCount == 66 -> DhikrHapticFeedback.MediumCheckpoint
-                else -> DhikrHapticFeedback.Light
-            }
-            _hapticEvent.tryEmit(hapticType)
-        }
-
-        // Loop around if target reached
-        val adjustedCount = if (current.target > 0 && nextCount > current.target) {
-            1
-        } else {
-            nextCount
-        }
-
-        val updated = current.copy(
-            count = adjustedCount,
-            totalCount = newTotal,
-            lastUpdated = System.currentTimeMillis()
-        )
-        _dhikrState.value = updated
-
         viewModelScope.launch(Dispatchers.IO) {
-            dhikrDao.updateCount(
-                id = 1,
-                count = adjustedCount,
-                totalCount = newTotal,
-                timestamp = updated.lastUpdated
-            )
+            val updated = dhikrDao.incrementAndGet(id = 1) ?: return@launch
+            if (_isVibrationEnabled.value) {
+                val hapticType = when {
+                    updated.count == 99 || (updated.target > 0 && updated.count == updated.target) ->
+                        DhikrHapticFeedback.LongMilestone
+                    updated.count == 33 || updated.count == 66 ->
+                        DhikrHapticFeedback.MediumCheckpoint
+                    else -> DhikrHapticFeedback.Light
+                }
+                _hapticEvent.tryEmit(hapticType)
+            }
         }
     }
 
     fun resetCount() {
-        val current = _dhikrState.value
-        val updated = current.copy(
-            count = 0,
-            lastUpdated = System.currentTimeMillis()
-        )
-        _dhikrState.value = updated
         if (_isVibrationEnabled.value) {
             _hapticEvent.tryEmit(DhikrHapticFeedback.MediumCheckpoint)
         }
-
         viewModelScope.launch(Dispatchers.IO) {
-            dhikrDao.resetCount(1, updated.lastUpdated)
+            dhikrDao.resetCount(1, System.currentTimeMillis())
         }
     }
 
     fun selectPreset(preset: DhikrPreset) {
-        val current = _dhikrState.value
-        val updated = current.copy(
-            title = preset.title,
-            arabicText = preset.arabic,
-            target = preset.defaultTarget,
-            count = 0,
-            lastUpdated = System.currentTimeMillis()
-        )
-        _dhikrState.value = updated
-
         viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val current = dhikrDao.getDhikr(1)
+            val updated = (current ?: DhikrEntity(id = 1, title = preset.title, arabicText = preset.arabic)).copy(
+                title = preset.title,
+                arabicText = preset.arabic,
+                target = preset.defaultTarget,
+                count = 0,
+                lastUpdated = now
+            )
             dhikrDao.insertOrUpdate(updated)
         }
     }
 
     fun selectCustomDhikr(custom: CustomDhikrEntity) {
-        val current = _dhikrState.value
-        val updated = current.copy(
-            title = custom.title,
-            arabicText = custom.arabicText.ifBlank { custom.title },
-            target = custom.target,
-            count = 0,
-            lastUpdated = System.currentTimeMillis()
-        )
-        _dhikrState.value = updated
-
         viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val current = dhikrDao.getDhikr(1)
+            val updated = (current ?: DhikrEntity(id = 1, title = custom.title, arabicText = custom.arabicText.ifBlank { custom.title })).copy(
+                title = custom.title,
+                arabicText = custom.arabicText.ifBlank { custom.title },
+                target = custom.target,
+                count = 0,
+                lastUpdated = now
+            )
             dhikrDao.insertOrUpdate(updated)
         }
     }
@@ -249,15 +217,15 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setTarget(newTarget: Int) {
-        val current = _dhikrState.value
-        val updated = current.copy(
-            target = newTarget,
-            lastUpdated = System.currentTimeMillis()
-        )
-        _dhikrState.value = updated
-
         viewModelScope.launch(Dispatchers.IO) {
-            dhikrDao.insertOrUpdate(updated)
+            val current = dhikrDao.getDhikr(1) ?: return@launch
+            dhikrDao.updatePreset(
+                id = 1,
+                title = current.title,
+                arabicText = current.arabicText,
+                target = newTarget,
+                timestamp = System.currentTimeMillis()
+            )
         }
     }
 

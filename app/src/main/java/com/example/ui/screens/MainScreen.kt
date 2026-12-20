@@ -140,7 +140,10 @@ private data class NavTabItem(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MainScreen(viewModel: PrayerViewModel) {
+fun MainScreen(
+    viewModel: PrayerViewModel,
+    openTesbihatNonce: Int = 0
+) {
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     val zikirmatikViewModel: ZikirmatikViewModel = viewModel()
@@ -163,14 +166,43 @@ fun MainScreen(viewModel: PrayerViewModel) {
     val isOfflineData by viewModel.isOfflineData.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var zikirMode by remember { mutableStateOf(ZikirMode.ZIKIRMATIK) }
     var showSoundPicker by remember { mutableStateOf(false) }
     var soundPickerPrayerName by remember { mutableStateOf<String?>(null) }
     var showAllPrayersPanel by remember { mutableStateOf(false) }
     var wheelPickerTarget by remember { mutableStateOf<WheelPickerTarget?>(null) }
     var showReligiousDaysScreen by remember { mutableStateOf(false) }
+    var showImsakiyeScreen by remember { mutableStateOf(false) }
+    var showKazaScreen by remember { mutableStateOf(false) }
+    var showEsmaulHusnaScreen by remember { mutableStateOf(false) }
+    var esmaInitialSelectedNumber by remember { mutableStateOf<Int?>(null) }
+    var showPrayerStatsScreen by remember { mutableStateOf(false) }
     var showReligiousDaysSheet by remember { mutableStateOf(false) }
     var religiousDayRemindersEnabled by remember {
         mutableStateOf(ReligiousDayReminderManager.isEnabled(context))
+    }
+
+    fun closeAllOverlays() {
+        showReligiousDaysScreen = false
+        showImsakiyeScreen = false
+        showKazaScreen = false
+        showEsmaulHusnaScreen = false
+        esmaInitialSelectedNumber = null
+        showPrayerStatsScreen = false
+    }
+
+    val hasAnyOverlayOpen = showReligiousDaysScreen ||
+        showImsakiyeScreen ||
+        showKazaScreen ||
+        showEsmaulHusnaScreen ||
+        showPrayerStatsScreen
+
+    LaunchedEffect(openTesbihatNonce) {
+        if (openTesbihatNonce > 0) {
+            closeAllOverlays()
+            selectedTab = 2
+            zikirMode = ZikirMode.TESBIHAT
+        }
     }
 
     var isBottomBarVisible by remember { mutableStateOf(true) }
@@ -316,11 +348,11 @@ fun MainScreen(viewModel: PrayerViewModel) {
     }
 
     // İlk açılış (veya tekrar tanıtım) sonrasında ana ekranda tek seferlik sıralı ipuçları
-    LaunchedEffect(onboardingState.loaded, onboardingState.onboardingCompleted, showOnboardingOverlay, showWhatsNewSheet, selectedTab, showReligiousDaysScreen) {
+    LaunchedEffect(onboardingState.loaded, onboardingState.onboardingCompleted, showOnboardingOverlay, showWhatsNewSheet, selectedTab, hasAnyOverlayOpen) {
         if (!onboardingState.loaded || !onboardingState.onboardingCompleted || showOnboardingOverlay || showWhatsNewSheet) {
             return@LaunchedEffect
         }
-        if (homeTipsScheduled || selectedTab != 0 || showReligiousDaysScreen || activeCoachMarkQueue.isNotEmpty()) {
+        if (homeTipsScheduled || selectedTab != 0 || hasAnyOverlayOpen || activeCoachMarkQueue.isNotEmpty()) {
             return@LaunchedEffect
         }
         val unseen = FeatureTourCatalog.unseenHomeCoachMarks(onboardingState.seenCoachMarkIds)
@@ -371,43 +403,68 @@ fun MainScreen(viewModel: PrayerViewModel) {
 
         when (entry.targetScreen) {
             FeatureTourTargetScreen.HOME -> {
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 0
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
             FeatureTourTargetScreen.QIBLA -> {
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 1
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
             FeatureTourTargetScreen.ZIKIR -> {
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 2
+                zikirMode = ZikirMode.ZIKIRMATIK
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
+            FeatureTourTargetScreen.TESBIHAT -> {
+                closeAllOverlays()
+                selectedTab = 2
+                zikirMode = ZikirMode.TESBIHAT
+                isBottomBarVisible = true
+            }
             FeatureTourTargetScreen.MOSQUE -> {
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 3
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
             FeatureTourTargetScreen.RELIGIOUS_DAYS -> {
+                closeAllOverlays()
                 showReligiousDaysScreen = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.IMSAKIYE -> {
+                closeAllOverlays()
+                showImsakiyeScreen = true
+            }
+            FeatureTourTargetScreen.KAZA_NAMAZI -> {
+                closeAllOverlays()
+                showKazaScreen = true
+            }
+            FeatureTourTargetScreen.ESMAUL_HUSNA -> {
+                closeAllOverlays()
+                esmaInitialSelectedNumber = null
+                showEsmaulHusnaScreen = true
+            }
+            FeatureTourTargetScreen.PRAYER_STATS -> {
+                closeAllOverlays()
+                showPrayerStatsScreen = true
             }
             FeatureTourTargetScreen.WIDGET_GUIDE -> {
                 showWidgetGuideDialog = true
             }
             FeatureTourTargetScreen.SETTINGS -> {
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 4
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
@@ -418,7 +475,56 @@ fun MainScreen(viewModel: PrayerViewModel) {
 
     // Predictive Back for secondary screens / non-home tabs
     var backSwipeProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = showReligiousDaysScreen) { progress ->
+    PredictiveBackHandler(enabled = showKazaScreen) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            showKazaScreen = false
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    PredictiveBackHandler(enabled = showEsmaulHusnaScreen && !showKazaScreen) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            showEsmaulHusnaScreen = false
+            esmaInitialSelectedNumber = null
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    PredictiveBackHandler(enabled = showPrayerStatsScreen && !showKazaScreen && !showEsmaulHusnaScreen) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            showPrayerStatsScreen = false
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    PredictiveBackHandler(enabled = showImsakiyeScreen && !showKazaScreen && !showEsmaulHusnaScreen && !showPrayerStatsScreen) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            showImsakiyeScreen = false
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    PredictiveBackHandler(enabled = showReligiousDaysScreen && !showImsakiyeScreen && !showKazaScreen && !showEsmaulHusnaScreen && !showPrayerStatsScreen) { progress ->
         try {
             progress.collect { backEvent ->
                 backSwipeProgress = backEvent.progress
@@ -430,7 +536,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
         }
     }
 
-    PredictiveBackHandler(enabled = selectedTab != 0 && !showReligiousDaysScreen) { progress ->
+    PredictiveBackHandler(enabled = selectedTab != 0 && !hasAnyOverlayOpen) { progress ->
         try {
             progress.collect { backEvent ->
                 backSwipeProgress = backEvent.progress
@@ -456,9 +562,16 @@ fun MainScreen(viewModel: PrayerViewModel) {
     IslamicPatternBackground {
         SharedTransitionLayout {
             AnimatedContent(
-                targetState = showReligiousDaysScreen,
+                targetState = when {
+                    showKazaScreen -> "KAZA"
+                    showEsmaulHusnaScreen -> "ESMAUL_HUSNA"
+                    showPrayerStatsScreen -> "PRAYER_STATS"
+                    showImsakiyeScreen -> "IMSAKIYE"
+                    showReligiousDaysScreen -> "RELIGIOUS_DAYS"
+                    else -> "MAIN"
+                },
                 transitionSpec = {
-                    if (targetState) {
+                    if (targetState != "MAIN") {
                         (scaleIn(
                             initialScale = if (reducedMotion) 1f else 0.92f,
                             animationSpec = ExpressiveMotion.defaultSpring(reducedMotion)
@@ -473,8 +586,87 @@ fun MainScreen(viewModel: PrayerViewModel) {
                     }
                 },
                 label = "religious_days_screen_transition"
-            ) { isReligiousDaysOpen ->
-                if (isReligiousDaysOpen) {
+            ) { screenKey ->
+                if (screenKey == "KAZA") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - (backSwipeProgress * 0.08f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = backSwipeProgress * 64f
+                            }
+                    ) {
+                        KazaNamaziScreen(
+                            onNavigateBack = { showKazaScreen = false }
+                        )
+                    }
+                } else if (screenKey == "ESMAUL_HUSNA") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - (backSwipeProgress * 0.08f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = backSwipeProgress * 64f
+                            }
+                    ) {
+                        EsmaulHusnaScreen(
+                            initialSelectedNumber = esmaInitialSelectedNumber,
+                            onNavigateBack = {
+                                showEsmaulHusnaScreen = false
+                                esmaInitialSelectedNumber = null
+                            },
+                            onStartDhikr = { item, target ->
+                                zikirmatikViewModel.addCustomDhikr(
+                                    title = item.turkish,
+                                    target = target,
+                                    arabicText = item.arabic,
+                                    meaning = item.meaning
+                                )
+                                closeAllOverlays()
+                                selectedTab = 2
+                                zikirMode = ZikirMode.ZIKIRMATIK
+                                isBottomBarVisible = true
+                            }
+                        )
+                    }
+                } else if (screenKey == "PRAYER_STATS") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - (backSwipeProgress * 0.08f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = backSwipeProgress * 64f
+                            }
+                    ) {
+                        PrayerStatsScreen(
+                            onNavigateBack = { showPrayerStatsScreen = false }
+                        )
+                    }
+                } else if (screenKey == "IMSAKIYE") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - (backSwipeProgress * 0.08f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = backSwipeProgress * 64f
+                            }
+                    ) {
+                        ImsakiyeScreen(
+                            cityLabel = todayPrayer?.city?.ifBlank { null } ?: alarmSettings.selectedCity.ifBlank { "İstanbul" },
+                            districtLabel = todayPrayer?.district?.ifBlank { null } ?: alarmSettings.selectedDistrict.ifBlank { "İstanbul" },
+                            diyanetId = alarmSettings.selectedDiyanetId,
+                            onNavigateBack = { showImsakiyeScreen = false }
+                        )
+                    }
+                } else if (screenKey == "RELIGIOUS_DAYS") {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -571,6 +763,19 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                     onOpenAllPrayersPanel = {
                                         showAllPrayersPanel = true
                                     },
+                                    onOpenImsakiye = {
+                                        showImsakiyeScreen = true
+                                    },
+                                    onOpenKaza = {
+                                        showKazaScreen = true
+                                    },
+                                    onOpenPrayerStats = {
+                                        showPrayerStatsScreen = true
+                                    },
+                                    onOpenEsmaulHusna = { initialNumber ->
+                                        esmaInitialSelectedNumber = initialNumber
+                                        showEsmaulHusnaScreen = true
+                                    },
                                     activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
                                 )
 
@@ -580,7 +785,9 @@ fun MainScreen(viewModel: PrayerViewModel) {
 
                                 2 -> ZikirmatikScreen(
                                     onNavigateBack = { selectedTab = 0 },
-                                    viewModel = zikirmatikViewModel
+                                    viewModel = zikirmatikViewModel,
+                                    activeMode = zikirMode,
+                                    onModeChange = { zikirMode = it }
                                 )
 
                                 3 -> MosqueModeScreen(
@@ -630,7 +837,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                         homeTipsScheduled = false
                                         forceShowOnboarding = true
                                         selectedTab = 0
-                                        showReligiousDaysScreen = false
+                                        closeAllOverlays()
                                         scope.launch {
                                             onboardingStore.resetCoachMarks()
                                         }
@@ -639,6 +846,19 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                         whatsNewSubtitle = "Tüm özellikler ve güncellemeler"
                                         whatsNewFromUpgrade = false
                                         whatsNewEntries = FeatureTourCatalog.allEntriesNewestFirst()
+                                    },
+                                    onOpenImsakiye = {
+                                        showImsakiyeScreen = true
+                                    },
+                                    onOpenKaza = {
+                                        showKazaScreen = true
+                                    },
+                                    onOpenPrayerStats = {
+                                        showPrayerStatsScreen = true
+                                    },
+                                    onOpenEsmaulHusna = {
+                                        esmaInitialSelectedNumber = null
+                                        showEsmaulHusnaScreen = true
                                     },
                                     activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
                                 )
@@ -681,7 +901,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
                 startupPermissionsChecked = true
                 homeTipsScheduled = false
                 selectedTab = 0
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 scope.launch {
                     if (wasReplay) {
                         onboardingStore.resetCoachMarks()
@@ -842,7 +1062,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
         WidgetQuickSilenceGuideDialog(
             onShowMosqueCard = {
                 showWidgetGuideDialog = false
-                showReligiousDaysScreen = false
+                closeAllOverlays()
                 selectedTab = 0
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(

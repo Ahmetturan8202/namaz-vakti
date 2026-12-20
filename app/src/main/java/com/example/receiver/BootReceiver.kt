@@ -52,6 +52,7 @@ class BootReceiver : BroadcastReceiver() {
                     }
                     com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
                     com.example.notification.ReligiousDayReminderManager.rescheduleReminders(context)
+                    com.example.alarm.SpecialReminderScheduler.scheduleAll(context)
                     com.example.widget.PrayerWidgetProvider.updateAllWidgets(context)
                     scheduleActiveWidgetTickAlarms(context, anchorDay)
                     PrayerTimesRefreshScheduler.syncPeriodicRefresh(context)
