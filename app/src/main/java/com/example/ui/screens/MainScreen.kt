@@ -1,0 +1,657 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTimeFilled
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.data.update.UpdateInstaller
+import com.example.data.update.UpdatePreferences
+import com.example.data.update.UpdateRepository
+import com.example.notification.ReligiousDayReminderManager
+import com.example.ui.components.DiyanetDistrictPickerSheet
+import com.example.ui.components.IslamicPatternBackground
+import com.example.ui.components.PrayerNotificationPanelSheet
+import com.example.ui.components.ReligiousDaysBottomSheet
+import com.example.ui.components.SoundPickerSheet
+import com.example.ui.components.TimeWheelPickerSheet
+import com.example.ui.components.UpdateFlowHost
+import com.example.ui.kuran.KuranActivity
+import com.example.ui.theme.AppDimens
+import com.example.ui.theme.ExpressiveMotion
+import com.example.ui.theme.ExpressivePolygons
+import com.example.ui.theme.LiquidGlassSurface
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.MorphPolygonShape
+import com.example.ui.theme.expressivePressScale
+import com.example.ui.theme.performExpressiveTick
+import com.example.ui.theme.rememberMorph
+import com.example.viewmodel.PrayerViewModel
+import java.util.concurrent.CancellationException
+
+sealed interface WheelPickerTarget {
+    data class PrayerOffset(val prayerName: String, val currentOffset: Int) : WheelPickerTarget
+    data class SunriseAlarm(val currentMinutes: Int) : WheelPickerTarget
+}
+
+private data class NavTabItem(
+    val label: String,
+    val contentDescription: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun MainScreen(viewModel: PrayerViewModel) {
+    val context = LocalContext.current
+    val reducedMotion = LocalReducedMotion.current
+
+    val todayPrayer by viewModel.todayPrayer.collectAsState()
+    val alarmSettings by viewModel.alarmSettings.collectAsState()
+    val nextPrayerName by viewModel.nextPrayerName.collectAsState()
+    val nextPrayerTime by viewModel.nextPrayerTime.collectAsState()
+    val remainingSeconds by viewModel.remainingSeconds.collectAsState()
+    val countdownProgress by viewModel.countdownProgress.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val isIgnoringBattery by viewModel.isIgnoringBattery.collectAsState()
+
+    val showDistrictPicker by viewModel.showDistrictPicker.collectAsState()
+    val diyanetCities by viewModel.diyanetCities.collectAsState()
+    val diyanetDistricts by viewModel.diyanetDistricts.collectAsState()
+    val selectedDiyanetCity by viewModel.selectedDiyanetCity.collectAsState()
+    val selectedDiyanetDistrict by viewModel.selectedDiyanetDistrict.collectAsState()
+    val isDiyanetDataLoading by viewModel.isDiyanetDataLoading.collectAsState()
+    val isOfflineData by viewModel.isOfflineData.collectAsState()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showSoundPicker by remember { mutableStateOf(false) }
+    var soundPickerPrayerName by remember { mutableStateOf<String?>(null) }
+    var showAllPrayersPanel by remember { mutableStateOf(false) }
+    var wheelPickerTarget by remember { mutableStateOf<WheelPickerTarget?>(null) }
+    var showReligiousDaysScreen by remember { mutableStateOf(false) }
+    var showReligiousDaysSheet by remember { mutableStateOf(false) }
+    var religiousDayRemindersEnabled by remember {
+        mutableStateOf(ReligiousDayReminderManager.isEnabled(context))
+    }
+
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(selectedTab) {
+        isBottomBarVisible = true
+    }
+
+    val floatingBarNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -12f) {
+                    isBottomBarVisible = false
+                } else if (available.y > 10f) {
+                    isBottomBarVisible = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            religiousDayRemindersEnabled = true
+            ReligiousDayReminderManager.setEnabled(context, true)
+        }
+    }
+
+    val startupPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val hasFineNow = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarseNow = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        viewModel.refreshLocation(hasFineNow || hasCoarseNow)
+    }
+
+    LaunchedEffect(Unit) {
+        val permissionsToRequest = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            startupPermissionsLauncher.launch(permissionsToRequest.toTypedArray())
+        } else {
+            viewModel.refreshLocation(true)
+        }
+
+        if (UpdateRepository.isUpdaterConfigured() &&
+            UpdatePreferences.isAutoCheckEnabled(context) &&
+            UpdatePreferences.shouldRunDailyAutoCheck(context)
+        ) {
+            UpdatePreferences.markDailyAutoCheckRan(context)
+            val respectWifi = UpdatePreferences.isWifiOnlyEnabled(context)
+            val found = UpdateRepository.checkForUpdate(
+                context = context,
+                respectWifiConstraint = respectWifi
+            )
+            if (found != null) {
+                UpdateInstaller.showAvailableDialog(found)
+            }
+        }
+    }
+
+    // Predictive Back for secondary screens / non-home tabs
+    var backSwipeProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = showReligiousDaysScreen) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            showReligiousDaysScreen = false
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    if (showReligiousDaysScreen) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val scale = 1f - (backSwipeProgress * 0.08f)
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = backSwipeProgress * 64f
+                }
+        ) {
+            ReligiousDaysScreen(
+                onNavigateBack = { showReligiousDaysScreen = false }
+            )
+        }
+        return
+    }
+
+    PredictiveBackHandler(enabled = selectedTab != 0) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backSwipeProgress = backEvent.progress
+            }
+            backSwipeProgress = 0f
+            selectedTab = 0
+        } catch (_: CancellationException) {
+            backSwipeProgress = 0f
+        }
+    }
+
+    val navItems = remember {
+        listOf(
+            NavTabItem("Vakitler", "Namaz vakitleri sekmesi", Icons.Filled.AccessTimeFilled, Icons.Outlined.AccessTime, "nav_tab_vakitler"),
+            NavTabItem("Kıble", "Kıble pusulası sekmesi", Icons.Filled.Explore, Icons.Outlined.Explore, "nav_tab_kible"),
+            NavTabItem("Zikir", "Zikirmatik sekmesi", Icons.Filled.TouchApp, Icons.Outlined.TouchApp, "nav_tab_zikir"),
+            NavTabItem("Cami", "Cami modu sekmesi", Icons.Filled.Mosque, Icons.Outlined.Mosque, "nav_tab_cami"),
+            NavTabItem("Ayarlar", "Ayarlar sekmesi", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_tab_ayarlar")
+        )
+    }
+
+    IslamicPatternBackground {
+        SharedTransitionLayout {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            ) { _ ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .nestedScroll(floatingBarNestedScroll)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (backSwipeProgress > 0f) {
+                                    val s = 1f - (backSwipeProgress * 0.04f)
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                            },
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = {
+                                fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)) togetherWith
+                                    fadeOut(ExpressiveMotion.snappySpring(reducedMotion))
+                            },
+                            label = "main_tab_transition"
+                        ) { tab ->
+                            when (tab) {
+                                0 -> HomeScreen(
+                                    today = todayPrayer,
+                                    nextPrayerName = nextPrayerName,
+                                    nextPrayerTime = nextPrayerTime,
+                                    remainingSeconds = remainingSeconds,
+                                    countdownProgress = countdownProgress,
+                                    alarmSettings = alarmSettings,
+                                    isLoading = isLoading,
+                                    isOfflineData = isOfflineData,
+                                    bottomContentPadding = AppDimens.FloatingBottomBarSpace,
+                                    onRefreshLocation = {
+                                        val hasFine = ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.ACCESS_FINE_LOCATION
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        val hasCoarse = ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.ACCESS_COARSE_LOCATION
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        viewModel.refreshLocation(hasFine || hasCoarse, forceRefresh = true)
+                                    },
+                                    onOpenDistrictPicker = { viewModel.openDistrictPicker() },
+                                    onOpenReligiousDays = { showReligiousDaysSheet = true },
+                                    onOpenKuran = {
+                                        context.startActivity(Intent(context, KuranActivity::class.java))
+                                    },
+                                    onOpenQiblaTab = { selectedTab = 1 },
+                                    onOpenZikirTab = { selectedTab = 2 },
+                                    onOpenMosqueTab = { selectedTab = 3 },
+                                    onToggleNotification = { prayerName -> viewModel.togglePrayerNotification(prayerName) },
+                                    onUpdatePrayerAlarmSettings = { prayerName, exact, days, early, offset ->
+                                        viewModel.updatePrayerAlarmSettings(prayerName, exact, days, early, offset)
+                                    },
+                                    onUpdatePrayerMode = { prayerName, mode ->
+                                        viewModel.setPrayerSoundMode(prayerName, mode)
+                                    },
+                                    onOpenSoundPickerForPrayer = { prayerName ->
+                                        soundPickerPrayerName = prayerName
+                                        showSoundPicker = true
+                                    },
+                                    onOpenAllPrayersPanel = {
+                                        showAllPrayersPanel = true
+                                    }
+                                )
+
+                                1 -> QiblaScreen(
+                                    onNavigateBack = { selectedTab = 0 }
+                                )
+
+                                2 -> ZikirmatikScreen(
+                                    onNavigateBack = { selectedTab = 0 }
+                                )
+
+                                3 -> MosqueModeScreen(
+                                    onNavigateBack = { selectedTab = 0 }
+                                )
+
+                                4 -> SettingsScreen(
+                                    alarmSettings = alarmSettings,
+                                    isIgnoringBattery = isIgnoringBattery,
+                                    onOpenDistrictPicker = { viewModel.openDistrictPicker() },
+                                    onOpenNotificationPanel = { showAllPrayersPanel = true },
+                                    onOpenSoundPicker = {
+                                        soundPickerPrayerName = null
+                                        showSoundPicker = true
+                                    },
+                                    onOpenSunriseAlarmPicker = {
+                                        wheelPickerTarget = WheelPickerTarget.SunriseAlarm(alarmSettings.aggressiveFajrMinutesBeforeSunrise)
+                                    },
+                                    onOpenMosqueMode = { selectedTab = 3 },
+                                    onOpenReligiousDays = { showReligiousDaysScreen = true },
+                                    onOpenKuran = {
+                                        context.startActivity(Intent(context, KuranActivity::class.java))
+                                    },
+                                    onToggleAggressiveFajrAlarm = { viewModel.toggleAggressiveFajrAlarm() },
+                                    onToggleForeground = { viewModel.toggleForegroundService() },
+                                    onRequestBattery = { viewModel.requestIgnoreBatteryOptimization(context) },
+                                    onTestAlarm = { viewModel.testAggressiveAlarm(context) },
+                                    onTestNotification = { viewModel.testStandardNotification(context) },
+                                    religiousDayRemindersEnabled = religiousDayRemindersEnabled,
+                                    onToggleReligiousDayReminders = { enabled ->
+                                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            ) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            religiousDayRemindersEnabled = enabled
+                                            ReligiousDayReminderManager.setEnabled(context, enabled)
+                                        }
+                                    },
+                                    onUpdateFound = { info -> UpdateInstaller.showAvailableDialog(info) }
+                                )
+                            }
+                        }
+                    }
+
+                    // Floating Detached Liquid Glass Bottom Navigation Bar
+                    AnimatedVisibility(
+                        visible = isBottomBarVisible,
+                        enter = slideInVertically(ExpressiveMotion.defaultSpring(reducedMotion)) { it } +
+                            fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)),
+                        exit = slideOutVertically(ExpressiveMotion.snappySpring(reducedMotion)) { it } +
+                            fadeOut(ExpressiveMotion.snappySpring(reducedMotion)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .widthIn(max = 540.dp)
+                    ) {
+                        FloatingGlassNavBar(
+                            items = navItems,
+                            selectedIndex = selectedTab,
+                            onSelectTab = { index -> selectedTab = index }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showReligiousDaysSheet) {
+        ReligiousDaysBottomSheet(
+            onDismiss = { showReligiousDaysSheet = false },
+            onOpenFullScreen = {
+                showReligiousDaysSheet = false
+                showReligiousDaysScreen = true
+            }
+        )
+    }
+
+    if (showAllPrayersPanel) {
+        PrayerNotificationPanelSheet(
+            alarmSettings = alarmSettings,
+            todayPrayer = todayPrayer,
+            onUpdatePrayerMode = { prayerName, mode ->
+                viewModel.setPrayerSoundMode(prayerName, mode)
+            },
+            onOpenPrayerSoundPicker = { prayerName, _, _ ->
+                soundPickerPrayerName = prayerName
+                showSoundPicker = true
+            },
+            onTogglePrayerEnabled = { prayerName, enabled ->
+                viewModel.togglePrayerEnabled(prayerName, enabled)
+            },
+            onSetAllModes = { mode ->
+                viewModel.setAllPrayersMode(mode)
+            },
+            onTestPrayer = { prayerName ->
+                viewModel.testPrayerNotification(context, prayerName)
+            },
+            onDismiss = { showAllPrayersPanel = false }
+        )
+    }
+
+    if (showSoundPicker) {
+        val targetPrayer = soundPickerPrayerName
+        val currentUri = if (targetPrayer != null) alarmSettings.getSoundUriForPrayer(targetPrayer) else alarmSettings.selectedSoundUri
+        val currentTitle = if (targetPrayer != null) alarmSettings.getSoundTitleForPrayer(targetPrayer) else alarmSettings.selectedSoundTitle
+        val currentSoundMode = if (targetPrayer != null) alarmSettings.getModeForPrayer(targetPrayer) else "SOUND"
+        SoundPickerSheet(
+            prayerName = targetPrayer,
+            currentSelectedUri = currentUri,
+            currentSelectedTitle = currentTitle,
+            currentMode = currentSoundMode,
+            onModeSelected = if (targetPrayer != null) {
+                { mode -> viewModel.setPrayerSoundMode(targetPrayer, mode) }
+            } else {
+                { mode -> viewModel.setAllPrayersMode(mode) }
+            },
+            onSoundSelected = { uri, title ->
+                if (targetPrayer != null) {
+                    viewModel.setPrayerSound(targetPrayer, uri, title)
+                } else {
+                    viewModel.setSelectedSound(uri, title)
+                }
+                showSoundPicker = false
+                soundPickerPrayerName = null
+            },
+            onDismiss = {
+                showSoundPicker = false
+                soundPickerPrayerName = null
+            }
+        )
+    }
+
+    if (showDistrictPicker) {
+        DiyanetDistrictPickerSheet(
+            cities = diyanetCities,
+            districts = diyanetDistricts,
+            selectedCity = selectedDiyanetCity,
+            selectedDistrict = selectedDiyanetDistrict,
+            isLoading = isDiyanetDataLoading,
+            onCitySelected = { city -> viewModel.selectDiyanetCity(city) },
+            onDistrictSelected = { city, district -> viewModel.selectDiyanetDistrict(city, district) },
+            onDismiss = { viewModel.closeDistrictPicker() }
+        )
+    }
+
+    wheelPickerTarget?.let { target ->
+        when (target) {
+            is WheelPickerTarget.PrayerOffset -> {
+                TimeWheelPickerSheet(
+                    title = "${target.prayerName} Bildirim Zamanı",
+                    subtitle = "Vakitten kaç saat ve dakika önce bildirim gelsin?",
+                    initialTotalMinutes = target.currentOffset,
+                    isSunriseAlarm = false,
+                    onConfirm = { minutes ->
+                        viewModel.setPrayerOffsetMinutes(target.prayerName, minutes)
+                        wheelPickerTarget = null
+                    },
+                    onDismiss = { wheelPickerTarget = null }
+                )
+            }
+
+            is WheelPickerTarget.SunriseAlarm -> {
+                TimeWheelPickerSheet(
+                    title = "Sabah Namazı (Güneş) Alarmı",
+                    subtitle = "Güneşin doğuşundan kaç saat ve dakika önce çalsın?",
+                    initialTotalMinutes = target.currentMinutes,
+                    isSunriseAlarm = true,
+                    onConfirm = { minutes ->
+                        viewModel.setAggressiveFajrMinutes(minutes)
+                        wheelPickerTarget = null
+                    },
+                    onDismiss = { wheelPickerTarget = null }
+                )
+            }
+        }
+    }
+
+    UpdateFlowHost()
+}
+
+@Composable
+private fun FloatingGlassNavBar(
+    items: List<NavTabItem>,
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
+    val morph = rememberMorph(ExpressivePolygons.Circle, ExpressivePolygons.Scallop)
+
+    LiquidGlassSurface(
+        shape = CircleShape,
+        shadowElevation = 14.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bottom_nav_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                val isSelected = selectedIndex == index
+                val interactionSource = remember { MutableInteractionSource() }
+                val morphProgress by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = ExpressiveMotion.bouncySpring(reducedMotion),
+                    label = "nav_morph_$index"
+                )
+                val iconBadgeShape = remember(morph, morphProgress) {
+                    MorphPolygonShape(morph, morphProgress)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = AppDimens.MinTouchTarget)
+                        .expressivePressScale(interactionSource, pressedScale = 0.94f)
+                        .animateContentSize(ExpressiveMotion.defaultSpring(reducedMotion))
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                view.performExpressiveTick()
+                                onSelectTab(index)
+                            }
+                        )
+                        .padding(
+                            horizontal = if (isSelected) 14.dp else 12.dp,
+                            vertical = 8.dp
+                        )
+                        .testTag(item.testTag),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isSelected) 28.dp else 24.dp)
+                            .clip(iconBadgeShape)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                } else {
+                                    Color.Transparent
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.contentDescription,
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    if (isSelected) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

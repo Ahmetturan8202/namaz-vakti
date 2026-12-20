@@ -1,0 +1,604 @@
+package com.example.ui.screens
+
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AlarmOff
+import androidx.compose.material.icons.outlined.AlarmOn
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
+import com.example.data.local.entity.AlarmSettingsEntity
+import com.example.data.update.UpdateManifestInfo
+import com.example.ui.components.SettingsUpdatesGroup
+import com.example.ui.components.formatSunriseOffsetDisplay
+import com.example.ui.theme.AppDimens
+import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemePreferences
+import com.example.ui.theme.performExpressiveTick
+import com.example.ui.theme.staggeredAppear
+
+@Composable
+fun SettingsScreen(
+    alarmSettings: AlarmSettingsEntity,
+    isIgnoringBattery: Boolean,
+    onOpenDistrictPicker: () -> Unit,
+    onOpenNotificationPanel: () -> Unit,
+    onOpenSoundPicker: () -> Unit,
+    onOpenSunriseAlarmPicker: () -> Unit,
+    onOpenMosqueMode: () -> Unit,
+    onOpenReligiousDays: () -> Unit,
+    onOpenKuran: () -> Unit,
+    onToggleAggressiveFajrAlarm: () -> Unit,
+    onToggleForeground: () -> Unit,
+    onRequestBattery: () -> Unit,
+    onTestAlarm: () -> Unit,
+    onTestNotification: () -> Unit,
+    religiousDayRemindersEnabled: Boolean = false,
+    onToggleReligiousDayReminders: (Boolean) -> Unit = {},
+    onUpdateFound: (UpdateManifestInfo) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    ThemePreferences.ensureInitialized(context)
+    val appearance by ThemePreferences.settings.collectAsStateWithLifecycle()
+
+    val cityLabel = alarmSettings.selectedCity.ifBlank { "İstanbul" }
+    val districtLabel = alarmSettings.selectedDistrict.ifBlank { "İstanbul" }
+    val locationSubtitle = if (cityLabel.equals(districtLabel, ignoreCase = true)) {
+        cityLabel
+    } else {
+        "$cityLabel, $districtLabel"
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 600.dp)
+            .testTag("settings_screen_root"),
+        contentPadding = PaddingValues(
+            start = AppDimens.ScreenHorizontal,
+            end = AppDimens.ScreenHorizontal,
+            top = AppDimens.SpaceMD,
+            bottom = AppDimens.FloatingBottomBarSpace
+        ),
+        verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceMD)
+    ) {
+        item {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXXS),
+                modifier = Modifier.staggeredAppear(0)
+            ) {
+                Text(
+                    text = "Ayarlar",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Görünüm, konum, bildirimler ve sistem tercihleri",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // 0. Görünüm & Tema (M3 Expressive + Material You + Yüksek Kontrast)
+        item {
+            SettingsGroup(
+                title = "Görünüm",
+                modifier = Modifier.staggeredAppear(1)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                ) {
+                    Text(
+                        text = "Tema Modu",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_theme_mode_selector")
+                    ) {
+                        val modes = ThemeMode.entries
+                        modes.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = appearance.themeMode == mode,
+                                onClick = {
+                                    view.performExpressiveTick()
+                                    ThemePreferences.setThemeMode(context, mode)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = modes.size
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = AppDimens.MinTouchTarget)
+                                    .testTag("settings_theme_mode_${mode.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
+                val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.Palette,
+                    title = "Dinamik Renk (Material You)",
+                    subtitle = if (supportsDynamicColor) {
+                        "Açıkken duvar kağıdı renklerini, kapalıyken amber/lacivert marka temasını kullanır"
+                    } else {
+                        "Android 12 ve üzeri cihazlarda desteklenir"
+                    },
+                    checked = supportsDynamicColor && appearance.dynamicColorEnabled,
+                    enabled = supportsDynamicColor,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        ThemePreferences.setDynamicColorEnabled(context, enabled)
+                    },
+                    modifier = Modifier.testTag("settings_dynamic_color_switch")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.Contrast,
+                    title = "Yüksek Kontrast Modu",
+                    subtitle = "WCAG AA kontrast oranları ve minimum 14sp metin boyutu",
+                    checked = appearance.highContrastEnabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        ThemePreferences.setHighContrastEnabled(context, enabled)
+                    },
+                    modifier = Modifier.testTag("settings_high_contrast_switch")
+                )
+            }
+        }
+
+        // 1. Konum & İçerik
+        item {
+            SettingsGroup(
+                title = "Konum",
+                modifier = Modifier.staggeredAppear(2)
+            ) {
+                SettingsListRow(
+                    icon = Icons.Outlined.LocationOn,
+                    title = "Konum ve İlçe Seçimi",
+                    subtitle = "$locationSubtitle · Diyanet API",
+                    onClick = onOpenDistrictPicker,
+                    modifier = Modifier.testTag("settings_location_row")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.CalendarMonth,
+                    title = "Dini Günler ve Hicri Takvim",
+                    subtitle = "Kandiller, Ramazan ve bayram tarihleri",
+                    onClick = onOpenReligiousDays,
+                    modifier = Modifier.testTag("settings_open_religious_days_card")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    title = "Kur'an-ı Kerim",
+                    subtitle = "Okuma, fihrist ve yer imleri",
+                    onClick = onOpenKuran,
+                    modifier = Modifier.testTag("settings_open_kuran_card")
+                )
+            }
+        }
+
+        // 2. Bildirimler & Ezan
+        item {
+            SettingsGroup(title = "Bildirimler ve Ezan") {
+                SettingsListRow(
+                    icon = Icons.Outlined.Tune,
+                    title = "Tüm Vakitleri Özelleştir",
+                    subtitle = "Her vakit için sesli, titreşim, sessiz ve makam seçimi",
+                    onClick = onOpenNotificationPanel,
+                    modifier = Modifier.testTag("open_notification_panel_button")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.MusicNote,
+                    title = "Varsayılan Ezan / Alarm Sesi",
+                    subtitle = alarmSettings.selectedSoundTitle,
+                    onClick = onOpenSoundPicker,
+                    modifier = Modifier.testTag("change_sound_button")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = if (alarmSettings.aggressiveFajrAlarmEnabled) {
+                        Icons.Outlined.AlarmOn
+                    } else {
+                        Icons.Outlined.AlarmOff
+                    },
+                    title = "Sabah Namazı (Güneş) Alarmı",
+                    subtitle = if (alarmSettings.aggressiveFajrAlarmEnabled) {
+                        "Güneşten ${formatSunriseOffsetDisplay(alarmSettings.aggressiveFajrMinutesBeforeSunrise)} önce çalar"
+                    } else {
+                        "Kapalı"
+                    },
+                    checked = alarmSettings.aggressiveFajrAlarmEnabled,
+                    onCheckedChange = { onToggleAggressiveFajrAlarm() },
+                    modifier = Modifier.testTag("settings_aggressive_fajr_switch")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.Schedule,
+                    title = "Alarm Süresini Değiştir",
+                    subtitle = if (alarmSettings.aggressiveFajrAlarmEnabled) {
+                        formatSunriseOffsetDisplay(alarmSettings.aggressiveFajrMinutesBeforeSunrise)
+                    } else {
+                        "Alarmı açarak süreyi ayarlayın"
+                    },
+                    enabled = alarmSettings.aggressiveFajrAlarmEnabled,
+                    onClick = if (alarmSettings.aggressiveFajrAlarmEnabled) onOpenSunriseAlarmPicker else null,
+                    modifier = Modifier.testTag("settings_fajr_wheel_picker_button")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.NotificationsActive,
+                    title = "Dini Gün Hatırlatıcısı",
+                    subtitle = if (religiousDayRemindersEnabled) {
+                        "1 gün önce (09:00) ve o akşam bildirim gönderilir"
+                    } else {
+                        "Kapalı · kandil ve bayram öncesi isteğe bağlı bildirim"
+                    },
+                    checked = religiousDayRemindersEnabled,
+                    onCheckedChange = onToggleReligiousDayReminders,
+                    modifier = Modifier.testTag("settings_religious_day_reminder_switch")
+                )
+            }
+        }
+
+        // 3. Sessize Alma
+        item {
+            SettingsGroup(title = "Sessize Alma") {
+                SettingsListRow(
+                    icon = Icons.Outlined.Mosque,
+                    title = "Cami Modu ve Zamanlı Sessizlik",
+                    subtitle = "Otomatik cami algılama ve vakte bağlı sessize alma",
+                    onClick = onOpenMosqueMode,
+                    modifier = Modifier.testTag("settings_mosque_mode_row")
+                )
+            }
+        }
+
+        // 4. Pil & Arka Plan
+        item {
+            SettingsGroup(title = "Pil ve Arka Plan") {
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.PushPin,
+                    title = "Sabit Üst Bildirim",
+                    subtitle = "Üst çubukta canlı geri sayım için ön plan servisi",
+                    checked = alarmSettings.foregroundServiceEnabled,
+                    onCheckedChange = { onToggleForeground() },
+                    modifier = Modifier.testTag("settings_foreground_switch")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = if (isIgnoringBattery) {
+                        Icons.Outlined.BatteryChargingFull
+                    } else {
+                        Icons.Outlined.BatteryAlert
+                    },
+                    title = "Pil Optimizasyonu",
+                    subtitle = if (isIgnoringBattery) {
+                        "Kısıtlama yok · alarmlar güvenle çalışır"
+                    } else {
+                        "Kısıtlı · alarmlar gecikebilir"
+                    },
+                    showChevron = !isIgnoringBattery,
+                    onClick = if (!isIgnoringBattery) onRequestBattery else null,
+                    modifier = Modifier.testTag("settings_battery_row")
+                )
+                if (!isIgnoringBattery) {
+                    Button(
+                        onClick = onRequestBattery,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM)
+                            .heightIn(min = AppDimens.MinTouchTarget)
+                            .testTag("request_battery_button")
+                    ) {
+                        Text(
+                            text = "Pil Kısıtlamasını Kaldır",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Canlı Test
+        item {
+            SettingsGroup(title = "Canlı Test") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppDimens.SpaceMD),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+                ) {
+                    Text(
+                        text = "Bildirim sesini ve tam ekran sabah alarmını hemen deneyin.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+                    ) {
+                        OutlinedButton(
+                            onClick = onTestNotification,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("test_notification_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Bildirim",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+                        Button(
+                            onClick = onTestAlarm,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("test_alarm_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Alarm,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Alarm",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Güncellemeler
+        item {
+            SettingsUpdatesGroup(
+                onUpdateFound = onUpdateFound
+            )
+        }
+
+        // 7. Hakkında
+        item {
+            SettingsGroup(title = "Hakkında") {
+                SettingsListRow(
+                    icon = Icons.Outlined.Info,
+                    title = "Namaz Vakti",
+                    subtitle = "Sürüm ${BuildConfig.VERSION_NAME} · Resmi Diyanet API vakitleri",
+                    showChevron = false,
+                    onClick = null
+                )
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = AppDimens.SpaceXXS)
+        )
+        Surface(
+            shape = RoundedCornerShape(AppDimens.CardRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        modifier = Modifier.padding(start = 56.dp, end = AppDimens.SpaceMD)
+    )
+}
+
+@Composable
+private fun SettingsListRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    showChevron: Boolean = onClick != null
+) {
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .then(if (enabled && onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .then(if (enabled) Modifier.clickable { onCheckedChange(!checked) } else Modifier)
+            .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = (if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                .copy(alpha = contentAlpha),
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}

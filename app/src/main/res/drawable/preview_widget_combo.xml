@@ -1,0 +1,146 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="160dp"
+    android:viewportWidth="320"
+    android:viewportHeight="160">
+
+    <!-- Card Background (Dark Glass) -->
+    <path
+        android:fillColor="#0B132B"
+        android:strokeColor="#2E3C56"
+        android:strokeWidth="1.5"
+        android:pathData="M16,4 h288 c7.7,0 14,6.3 14,14 v128 c0,7.7 -6.3,14 -14,14 h-288 c-7.7,0 -14,-6.3 -14,-14 v-128 c0,-7.7 6.3,-14 14,-14 Z" />
+
+    <!-- ================= SECTION 1: HEADER & HERO ================= -->
+    <!-- Location Pin -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M20,13 c-2.2,0 -4,1.8 -4,4 c0,3 4,7 4,7 s4,-4 4,-7 c0,-2.2 -1.8,-4 -4,-4 Z M20,18 c-0.6,0 -1,-0.4 -1,-1 c0,-0.6 0.4,-1 1,-1 c0.6,0 1,0.4 1,1 c0,0.6 -0.4,1 -1,1 Z" />
+
+    <!-- Location Text ("İstanbul, Bağcılar") -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M30,15 h90 c1,0 2,0.8 2,1.8 c0,1 -1,1.8 -2,1.8 h-90 c-1,0 -2,-0.8 -2,-1.8 c0,-1 1,-1.8 2,-1.8 Z" />
+
+    <!-- Refresh Circle -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M288,12 h16 c2.2,0 4,1.8 4,4 v0 c0,2.2 -1.8,4 -4,4 h-16 c-2.2,0 -4,-1.8 -4,-4 v0 c0,-2.2 1.8,-4 4,-4 Z" />
+
+    <!-- Hero: "Akşam 18:30" -->
+    <!-- "Akşam" text bar -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M20,30 h42 c1.5,0 2.5,1.2 2.5,2.5 c0,1.3 -1,2.5 -2.5,2.5 h-42 c-1.5,0 -2.5,-1.2 -2.5,-2.5 c0,-1.3 1,-2.5 2.5,-2.5 Z" />
+
+    <!-- "18:30" orange text bar -->
+    <path
+        android:fillColor="#FDBA74"
+        android:pathData="M70,30 h38 c1.5,0 2.5,1.2 2.5,2.5 c0,1.3 -1,2.5 -2.5,2.5 h-38 c-1.5,0 -2.5,-1.2 -2.5,-2.5 c0,-1.3 1,-2.5 2.5,-2.5 Z" />
+
+    <!-- "01:15 kaldı" Pill on Right -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#3B4E6B"
+        android:strokeWidth="1"
+        android:pathData="M230,26 h68 c4.4,0 8,3.6 8,8 v0 c0,4.4 -3.6,8 -8,8 h-68 c-4.4,0 -8,-3.6 -8,-8 v0 c0,-4.4 3.6,-8 8,-8 Z" />
+
+    <!-- Clock Icon inside Pill -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M239,34 c0,-2.2 1.8,-4 4,-4 c2.2,0 4,1.8 4,4 c0,2.2 -1.8,4 -4,4 c-2.2,0 -4,-1.8 -4,-4 Z M243,32.2 h-0.7 v2.2 l1.5,0.9 l0.4,-0.6 l-1.2,-0.7 Z" />
+
+    <!-- Countdown Text Line -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M252,32.5 h40 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-40 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Thin Divider 1 -->
+    <path
+        android:fillColor="#22FFFFFF"
+        android:pathData="M20,49 h280 v1 h-280 Z" />
+
+    <!-- ================= SECTION 2: 6 PRAYER SLOTS ================= -->
+    <!-- Slot 1 (İmsak) -->
+    <path
+        android:fillColor="#131F37"
+        android:pathData="M20,55 h42 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-42 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#AEB8C8" android:pathData="M28,60 h26 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-26 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#F1F5F9" android:pathData="M26,69 h30 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-30 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Slot 2 (Güneş) -->
+    <path
+        android:fillColor="#131F37"
+        android:pathData="M69,55 h42 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-42 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#AEB8C8" android:pathData="M77,60 h26 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-26 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#F1F5F9" android:pathData="M75,69 h30 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-30 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Slot 3 (Öğle) -->
+    <path
+        android:fillColor="#131F37"
+        android:pathData="M118,55 h42 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-42 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#AEB8C8" android:pathData="M126,60 h26 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-26 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#F1F5F9" android:pathData="M124,69 h30 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-30 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Slot 4 (İkindi) -->
+    <path
+        android:fillColor="#131F37"
+        android:pathData="M167,55 h42 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-42 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#AEB8C8" android:pathData="M175,60 h26 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-26 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#F1F5F9" android:pathData="M173,69 h30 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-30 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Slot 5 (Akşam - ACTIVE ORANGE) -->
+    <path
+        android:fillColor="#3D2010"
+        android:strokeColor="#E8B24A"
+        android:strokeWidth="1.2"
+        android:pathData="M216,55 h42 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-42 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#E8B24A" android:pathData="M224,60 h26 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-26 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#FDBA74" android:pathData="M222,69 h30 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-30 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Slot 6 (Yatsı) -->
+    <path
+        android:fillColor="#131F37"
+        android:pathData="M265,55 h35 c3,0 5,2 5,5 v18 c0,3 -2,5 -5,5 h-35 c-3,0 -5,-2 -5,-5 v-18 c0,-3 2,-5 5,-5 Z" />
+    <path android:fillColor="#AEB8C8" android:pathData="M272,60 h21 c0.8,0 1.2,0.5 1.2,1.2 c0,0.7 -0.4,1.2 -1.2,1.2 h-21 c-0.8,0 -1.2,-0.5 -1.2,-1.2 c0,-0.7 0.4,-1.2 1.2,-1.2 Z" />
+    <path android:fillColor="#F1F5F9" android:pathData="M270,69 h25 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-25 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Thin Divider 2 -->
+    <path
+        android:fillColor="#22FFFFFF"
+        android:pathData="M20,90 h280 v1 h-280 Z" />
+
+    <!-- ================= SECTION 3: QUICK SILENCE BUTTONS ================= -->
+    <!-- Status Text Line: "Konum Kilidi: Buradan ayrılana kadar sessize al" -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M20,98 h160 c1,0 1.5,0.7 1.5,1.5 c0,0.8 -0.5,1.5 -1.5,1.5 h-160 c-1,0 -1.5,-0.7 -1.5,-1.5 c0,-0.8 0.5,-1.5 1.5,-1.5 Z" />
+
+    <!-- Button 1 (Silence): Orange Filled Button -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M20,108 h135 c5.5,0 9,4 9,9 v11 c0,5 -3.5,9 -9,9 h-135 c-5.5,0 -9,-4 -9,-9 v-11 c0,-5 3.5,-9 9,-9 Z" />
+
+    <!-- Bell Icon + Text inside Button 1 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,118 c0,-2 1.5,-3 3,-3 c1.5,0 3,1 3,3 v3 l1,1 h-8 l1,-1 v-3 Z M40,123 c0.6,0 1,-0.4 1,-1 h-2 c0,0.6 0.4,1 1,1 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,119 h85 c1.2,0 2,1 2,2 c0,1 -0.8,2 -2,2 h-85 c-1.2,0 -2,-1 -2,-2 c0,-1 0.8,-2 2,-2 Z" />
+
+    <!-- Button 2 (Unmute): Dark Glass Button -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#3B4E6B"
+        android:strokeWidth="1"
+        android:pathData="M165,108 h135 c5.5,0 9,4 9,9 v11 c0,5 -3.5,9 -9,9 h-135 c-5.5,0 -9,-4 -9,-9 v-11 c0,-5 3.5,-9 9,-9 Z" />
+
+    <!-- Speaker Icon + Text inside Button 2 -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M182,118 h2 l3,-2.5 v7 l-3,-2.5 h-2 v-2 Z" />
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M195,119 h85 c1.2,0 2,1 2,2 c0,1 -0.8,2 -2,2 h-85 c-1.2,0 -2,-1 -2,-2 c0,-1 0.8,-2 2,-2 Z" />
+</vector>

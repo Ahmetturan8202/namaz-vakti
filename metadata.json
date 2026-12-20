@@ -1,0 +1,8 @@
+{
+  "name": "Remix Namaz Vakti",
+  "description": "Batarya dostu, Diyanet uyumlu namaz vakitleri, özelleştirilebilir bildirimler ve agresif sabah namazı alarmı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_kuran_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_kuran_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <!-- Kur'an-ı Kerim Kitap İkonu -->
+    <ImageView
+        android:id="@+id/widget_kuran_icon"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:contentDescription="@string/widget_kuran_name"
+        android:src="@drawable/ic_widget_kuran" />
+
+    <!-- Başlık Metni -->
+    <TextView
+        android:id="@+id/widget_kuran_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="Kur'an"
+        android:textColor="#E8B24A"
+        android:textSize="10.5sp"
+        android:textStyle="bold" />
+
+    <!-- Kaldığın Sayfa Rozeti -->
+    <TextView
+        android:id="@+id/widget_kuran_page_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="s. 1"
+        android:textColor="#AEB8C8"
+        android:textSize="8.5sp" />
+
+</LinearLayout>

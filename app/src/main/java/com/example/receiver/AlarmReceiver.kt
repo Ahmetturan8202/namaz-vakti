@@ -1,0 +1,233 @@
+package com.example.receiver
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.alarm.AlarmScheduler
+import com.example.data.local.AppDatabase
+import com.example.notification.NotificationHelper
+import com.example.service.AlarmService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class AlarmReceiver : BroadcastReceiver() {
+
+    companion object {
+        const val STANDARD_CHANNEL_ID = NotificationHelper.CHANNEL_ID_PRAYER_REMINDER
+        const val ACTION_DISMISS_NOTIFICATION = "com.example.ACTION_DISMISS_NOTIFICATION"
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_DISMISS_NOTIFICATION) {
+            val notifId = intent.getIntExtra("notification_id", 0)
+            if (notifId != 0) {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                manager?.cancel(notifId)
+            }
+            return
+        }
+
+        val prayerName = intent.getStringExtra(AlarmScheduler.EXTRA_PRAYER_NAME) ?: "Namaz Vakti"
+        val prayerTime = intent.getStringExtra(AlarmScheduler.EXTRA_PRAYER_TIME) ?: ""
+        val offsetMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, 0)
+        val isAggressive = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_AGGRESSIVE, false)
+
+        Log.d("AlarmReceiver", "Received alarm: $prayerName, offset: $offsetMinutes, aggressive: $isAggressive")
+
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (isAggressive) {
+                    // Start Aggressive Foreground Service with looping MediaPlayer
+                    val serviceIntent = Intent(context, AlarmService::class.java).apply {
+                        action = AlarmService.ACTION_START_AGGRESSIVE_ALARM
+                        putExtra("prayer_name", prayerName)
+                        putExtra("prayer_time", prayerTime)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        ContextCompat.startForegroundService(context, serviceIntent)
+                    } else {
+                        context.startService(serviceIntent)
+                    }
+
+                    // Also launch full-screen AlarmActivity
+                    try {
+                        val activityIntent = Intent(context, com.example.alarm.AlarmActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra("prayer_name", prayerName)
+                            putExtra("prayer_time", prayerTime)
+                        }
+                        context.startActivity(activityIntent)
+                    } catch (e: Exception) {
+                        Log.d("AlarmReceiver", "startActivity fallback, fullScreenIntent handles lockscreen", e)
+                    }
+                } else {
+                    // Fetch prayer-specific sound mode and sound URI from Room Database
+                    val db = AppDatabase.getInstance(context)
+                    val settings = db.alarmSettingsDao().getSettings()
+                    val prayerMode = settings?.getModeForPrayer(prayerName) ?: "SOUND"
+                    val prayerSoundUriString = settings?.getSoundUriForPrayer(prayerName)
+                    val soundUri = NotificationHelper.parseSoundUri(context, prayerSoundUriString)
+
+                    // Ensure prayer channel is configured for this specific prayer and mode
+                    val channelId = NotificationHelper.ensurePrayerChannelCreated(context, prayerName, prayerMode, soundUri)
+
+                    // Launch Full-Screen Dialog Popup Activity (if not silent)
+                    if (prayerMode != "SILENT") {
+                        try {
+                            val popupIntent = Intent(context, com.example.alarm.PrayerPopupActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra(AlarmScheduler.EXTRA_PRAYER_NAME, prayerName)
+                                putExtra(AlarmScheduler.EXTRA_PRAYER_TIME, prayerTime)
+                                putExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, offsetMinutes)
+                                putExtra("extra_mode", prayerMode)
+                                putExtra("extra_sound_uri", soundUri.toString())
+                                putExtra("extra_sound_handled_by_channel", true)
+                            }
+                            context.startActivity(popupIntent)
+                        } catch (e: Exception) {
+                            Log.d("AlarmReceiver", "Could not start PrayerPopupActivity directly, fullScreenIntent will handle", e)
+                        }
+                    }
+
+                    // Show notification with custom mode and sound
+                    showStandardPrayerNotification(context, prayerName, prayerTime, offsetMinutes, soundUri, prayerMode, channelId)
+                }
+
+                // Reschedule alarms for upcoming days in background (skip if this is a test alarm)
+                val isTest = prayerName.contains("Test", ignoreCase = true)
+                if (!isTest) {
+                    val db = AppDatabase.getInstance(context)
+                    val settings = db.alarmSettingsDao().getSettings()
+                    val today = db.prayerDao().getDay(
+                        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                            .format(java.util.Calendar.getInstance().time)
+                    )
+                    if (today != null && settings != null) {
+                        AlarmScheduler.scheduleAllAlarms(context, today, settings)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Error processing alarm broadcast", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun showStandardPrayerNotification(
+        context: Context,
+        prayerName: String,
+        prayerTime: String,
+        offsetMinutes: Int,
+        soundUri: Uri,
+        mode: String,
+        channelId: String
+    ) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        // Full Screen Intent to wake screen and show PrayerPopupActivity when device is locked
+        val popupIntent = Intent(context, com.example.alarm.PrayerPopupActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AlarmScheduler.EXTRA_PRAYER_NAME, prayerName)
+            putExtra(AlarmScheduler.EXTRA_PRAYER_TIME, prayerTime)
+            putExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, offsetMinutes)
+            putExtra("extra_mode", mode)
+            putExtra("extra_sound_uri", soundUri.toString())
+            putExtra("extra_sound_handled_by_channel", true)
+        }
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            context,
+            prayerName.hashCode() + 3000,
+            popupIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            prayerName.hashCode(),
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_DISMISS_NOTIFICATION
+            putExtra("notification_id", prayerName.hashCode())
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            prayerName.hashCode() + 5000,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (offsetMinutes > 0) {
+            "$prayerName Vakti Yaklaşıyor"
+        } else {
+            "$prayerName Vakti"
+        }
+
+        val timeRemainingStr = if (offsetMinutes >= 60) {
+            val h = offsetMinutes / 60
+            val m = offsetMinutes % 60
+            if (m > 0) "$h saat $m dakika" else "$h saat"
+        } else {
+            "$offsetMinutes dakika"
+        }
+
+        val modeHint = when (mode) {
+            "VIBRATE" -> " [Titreşim]"
+            "SILENT" -> " [Sessiz]"
+            else -> ""
+        }
+
+        val text = if (offsetMinutes > 0) {
+            "$prayerName namazına $timeRemainingStr kaldı ($prayerTime).$modeHint"
+        } else {
+            "$prayerName vakti girdi ($prayerTime). Haydin namaza, haydin kurtuluşa!$modeHint"
+        }
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tamam", dismissPendingIntent)
+
+        when (mode) {
+            "SILENT" -> {
+                builder.setPriority(NotificationCompat.PRIORITY_LOW)
+                builder.setSilent(true)
+            }
+            "VIBRATE" -> {
+                builder.setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                builder.setVibrate(longArrayOf(0, 500, 250, 500))
+                builder.setSound(null)
+                builder.setFullScreenIntent(fullScreenPendingIntent, true)
+            }
+            else -> { // SOUND
+                builder.setPriority(NotificationCompat.PRIORITY_MAX)
+                builder.setSound(soundUri)
+                builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+                builder.setFullScreenIntent(fullScreenPendingIntent, true)
+            }
+        }
+
+        manager.notify(prayerName.hashCode(), builder.build())
+    }
+}

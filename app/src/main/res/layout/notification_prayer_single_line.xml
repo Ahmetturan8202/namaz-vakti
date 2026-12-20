@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_notif_capsule"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="7dp">
+
+    <!-- App Icon badge -->
+    <ImageView
+        android:id="@+id/notif_icon"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:background="@drawable/bg_notif_icon_circle"
+        android:contentDescription="Uygulama İkonu"
+        android:padding="4dp"
+        android:src="@drawable/ic_stat_prayer" />
+
+    <!-- Left Header: Next Prayer + Saniye (HH:mm:ss) -->
+    <TextView
+        android:id="@+id/notif_next_with_seconds"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="7dp"
+        android:ellipsize="none"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:text="ÖĞLE: 01:02:45"
+        android:textColor="#E8B24A"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:text="|"
+        android:textColor="#334155"
+        android:textSize="11sp" />
+
+    <!-- 6 Prayer Times Horizontal Grid so that ALL times are guaranteed visible -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- İmsak -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_fajr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="İms"
+                android:textColor="#AEB8C8"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/s_val_fajr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="05:01"
+                android:textColor="#F1F5F9"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Güneş -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_sunrise"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Gün"
+                android:textColor="#AEB8C8"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/s_val_sunrise"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="06:30"
+                android:textColor="#F1F5F9"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Öğle -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_dhuhr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Öğl"
+                android:textColor="#E8B24A"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/s_val_dhuhr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="13:09"
+                android:textColor="#E8B24A"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- İkindi -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_asr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="İkn"
+                android:textColor="#AEB8C8"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/s_val_asr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="16:46"
+                android:textColor="#F1F5F9"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Akşam -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_maghrib"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Akş"
+                android:textColor="#AEB8C8"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/s_val_maghrib"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="19:38"
+                android:textColor="#F1F5F9"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Yatsı -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/s_lbl_isha"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Yat"
+                android:textColor="#AEB8C8"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/s_val_isha"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="21:01"
+                android:textColor="#F1F5F9"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+</LinearLayout>

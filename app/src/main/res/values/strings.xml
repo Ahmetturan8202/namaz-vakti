@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Namaz Vakti</string>
+    <string name="widget_name">Namaz Vakti &amp; Kalan Süre</string>
+    <string name="widget_description">Sıradaki namaz vaktini, kalan geri sayımı ve günlük vakitleri şık cam (glassmorphism) tasarımında gösterir.</string>
+    <string name="qibla_tab_title">Kıble</string>
+    <string name="qibla_compass_title">Kıble Pusulası</string>
+    <string name="qibla_aligned_text">Kıble Yönündesiniz</string>
+    <string name="qibla_calibrate_warning">Lütfen cihazınızı havada 8 çizerek kalibre edin</string>
+    <string name="mosque_mode_title">Akıllı Cami Modu</string>
+    <string name="mosque_mode_desc">Namaz vakitlerinde cami çevresinde otomatik sessize alma</string>
+    <string name="widget_combo_name">Namaz Vakti &amp; Hızlı Sessize Alma (Kombo)</string>
+    <string name="widget_combo_desc">Namaz vakitleri, geri sayım ve buradan ayrılana kadar sessize alma butonları bir arada.</string>
+    <string name="widget_prayer_times_name">Sadece Namaz Vakitleri</string>
+    <string name="widget_prayer_times_desc">Sıradaki vakti, kalan süreyi ve günün 6 vaktini gösteren kompakt widget.</string>
+    <string name="widget_quick_silence_name">Hızlı Sessize Alma (Konum Kilidi)</string>
+    <string name="widget_quick_silence_desc">Buradan ayrılana kadar tek tıkla sessize alma ve ses açma mini kontrol kartı.</string>
+    <string name="widget_mini_silence_name">1x1 Sessize Alma (Mini)</string>
+    <string name="widget_mini_silence_desc">Uygulama ikonu boyutunda, tek tıkla sessize alan ve sesi açan kare widget.</string>
+    <string name="widget_kuran_name">Kur\'an-ı Kerim</string>
+    <string name="widget_kuran_desc">Kaldığınız sayfadan tek tıkla Kur\'an-ı Kerim\'i açan 1x1 kısayol kartı.</string>
+    <string name="kuran_title">Kur\'an-ı Kerim</string>
+</resources>

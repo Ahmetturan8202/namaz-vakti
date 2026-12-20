@@ -1,0 +1,323 @@
+package com.example.data.update
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
+
+sealed interface UpdateFlowState {
+    data object Idle : UpdateFlowState
+    data class Available(val info: UpdateManifestInfo) : UpdateFlowState
+    data class WifiRequired(val info: UpdateManifestInfo) : UpdateFlowState
+    data class NeedsUnknownSourcesPermission(val info: UpdateManifestInfo) : UpdateFlowState
+    data class Downloading(
+        val info: UpdateManifestInfo,
+        val progress: Float,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : UpdateFlowState
+    data class Verifying(val info: UpdateManifestInfo) : UpdateFlowState
+    data class Installing(val info: UpdateManifestInfo) : UpdateFlowState
+    data class ErrorFallback(val info: UpdateManifestInfo, val message: String) : UpdateFlowState
+}
+
+object UpdateInstaller {
+
+    private const val TAG = "UpdateInstaller"
+    private const val UPDATES_SUBDIR = "updates"
+    const val ACTION_INSTALL_RESULT = "com.example.data.update.ACTION_INSTALL_RESULT"
+    const val EXTRA_VERSION_CODE = "extra_version_code"
+    const val EXTRA_VERSION_NAME = "extra_version_name"
+    const val EXTRA_APK_URL = "extra_apk_url"
+    const val EXTRA_SHA256 = "extra_sha256"
+    const val EXTRA_NOTES = "extra_notes"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+
+    private val _flowState = MutableStateFlow<UpdateFlowState>(UpdateFlowState.Idle)
+    val flowState: StateFlow<UpdateFlowState> = _flowState.asStateFlow()
+
+    private val downloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun showAvailableDialog(info: UpdateManifestInfo) {
+        if (_flowState.value is UpdateFlowState.Downloading ||
+            _flowState.value is UpdateFlowState.Verifying ||
+            _flowState.value is UpdateFlowState.Installing
+        ) {
+            return
+        }
+        _flowState.value = UpdateFlowState.Available(info)
+    }
+
+    fun dismiss() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _flowState.value = UpdateFlowState.Idle
+    }
+
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun buildUnknownSourcesIntent(context: Context): Intent {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            )
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+        }
+    }
+
+    fun startDownloadAndInstall(
+        context: Context,
+        info: UpdateManifestInfo,
+        bypassWifiCheck: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+
+        if (!bypassWifiCheck &&
+            UpdatePreferences.isWifiOnlyEnabled(appContext) &&
+            !UpdateRepository.isOnUnmeteredOrWifi(appContext)
+        ) {
+            _flowState.value = UpdateFlowState.WifiRequired(info)
+            return
+        }
+
+        if (!canInstallPackages(appContext)) {
+            _flowState.value = UpdateFlowState.NeedsUnknownSourcesPermission(info)
+            return
+        }
+
+        downloadJob?.cancel()
+        downloadJob = scope.launch {
+            try {
+                cleanupOldApks(appContext)
+                _flowState.value = UpdateFlowState.Downloading(info, 0f, 0L, -1L)
+
+                val apkFile = downloadApk(appContext, info)
+                if (apkFile == null) {
+                    _flowState.value = UpdateFlowState.ErrorFallback(
+                        info = info,
+                        message = "APK indirilemedi. Tarayıcı üzerinden indirme açılıyor."
+                    )
+                    openBrowserFallback(appContext, info)
+                    return@launch
+                }
+
+                _flowState.value = UpdateFlowState.Verifying(info)
+                val shaValid = verifyDownloadedApkOrDelete(apkFile, info.sha256)
+                if (!shaValid) {
+                    _flowState.value = UpdateFlowState.ErrorFallback(
+                        info = info,
+                        message = "Dosya doğrulaması (SHA-256) başarısız oldu. İndirilen dosya silindi."
+                    )
+                    openBrowserFallback(appContext, info)
+                    return@launch
+                }
+
+                _flowState.value = UpdateFlowState.Installing(info)
+                installWithPackageInstaller(appContext, apkFile, info)
+                cleanupOldApks(appContext)
+                _flowState.value = UpdateFlowState.Idle
+            } catch (_: CancellationException) {
+                cleanupOldApks(appContext)
+                _flowState.value = UpdateFlowState.Idle
+            } catch (e: Exception) {
+                Log.w(TAG, "Update download/install failed, falling back to browser", e)
+                cleanupOldApks(appContext)
+                _flowState.value = UpdateFlowState.ErrorFallback(
+                    info = info,
+                    message = "Kurulum başlatılamadı. Tarayıcı üzerinden indiriliyor."
+                )
+                openBrowserFallback(appContext, info)
+            }
+        }
+    }
+
+    private fun downloadApk(context: Context, info: UpdateManifestInfo): File? {
+        val updatesDir = File(context.cacheDir, UPDATES_SUBDIR).apply {
+            if (!exists()) mkdirs()
+        }
+        val partFile = File(updatesDir, "namaz-vakti-${info.versionCode}.apk.part")
+        val finalFile = File(updatesDir, "namaz-vakti-${info.versionCode}.apk")
+        if (partFile.exists()) partFile.delete()
+        if (finalFile.exists()) finalFile.delete()
+
+        val request = Request.Builder()
+            .url(info.apkUrl)
+            .build()
+
+        downloadClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                return null
+            }
+            val body = response.body ?: return null
+            val contentLength = body.contentLength()
+            var totalRead = 0L
+
+            body.byteStream().use { input ->
+                FileOutputStream(partFile).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var read: Int
+                    var lastReportTime = 0L
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                        totalRead += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportTime >= 120L || (contentLength > 0 && totalRead >= contentLength)) {
+                            lastReportTime = now
+                            val progress = if (contentLength > 0L) {
+                                (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                -1f
+                            }
+                            _flowState.value = UpdateFlowState.Downloading(
+                                info = info,
+                                progress = progress,
+                                downloadedBytes = totalRead,
+                                totalBytes = contentLength
+                            )
+                        }
+                    }
+                    output.flush()
+                }
+            }
+        }
+
+        if (!partFile.exists() || partFile.length() <= 0L) {
+            partFile.delete()
+            return null
+        }
+
+        return if (partFile.renameTo(finalFile)) {
+            finalFile
+        } else {
+            partFile.copyTo(finalFile, overwrite = true)
+            partFile.delete()
+            finalFile
+        }
+    }
+
+    @VisibleForTesting
+    fun verifyDownloadedApkOrDelete(file: File, expectedSha256: String): Boolean {
+        val ok = UpdateRepository.verifyFileSha256(file, expectedSha256)
+        if (!ok && file.exists()) {
+            file.delete()
+        }
+        return ok
+    }
+
+    private fun installWithPackageInstaller(
+        context: Context,
+        apkFile: File,
+        info: UpdateManifestInfo
+    ) {
+        val packageInstaller = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(
+            PackageInstaller.SessionParams.MODE_FULL_INSTALL
+        ).apply {
+            setAppPackageName(context.packageName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
+
+        val sessionId = packageInstaller.createSession(params)
+        packageInstaller.openSession(sessionId).use { session ->
+            val apkSize = apkFile.length()
+            session.openWrite("base.apk", 0L, apkSize).use { out ->
+                apkFile.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+                session.fsync(out)
+            }
+
+            val resultIntent = Intent(context, UpdateInstallResultReceiver::class.java).apply {
+                action = ACTION_INSTALL_RESULT
+                putExtra(EXTRA_VERSION_CODE, info.versionCode)
+                putExtra(EXTRA_VERSION_NAME, info.versionName)
+                putExtra(EXTRA_APK_URL, info.apkUrl)
+                putExtra(EXTRA_SHA256, info.sha256)
+                putExtra(EXTRA_NOTES, info.notes)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val statusPendingIntent = PendingIntent.getBroadcast(
+                context,
+                sessionId,
+                resultIntent,
+                flags
+            )
+            session.commit(statusPendingIntent.intentSender)
+        }
+    }
+
+    fun cleanupOldApks(context: Context) {
+        runCatching {
+            val updatesDir = File(context.cacheDir, UPDATES_SUBDIR)
+            if (!updatesDir.exists() || !updatesDir.isDirectory) return
+            updatesDir.listFiles()?.forEach { child ->
+                child.deleteRecursively()
+            }
+        }
+    }
+
+    fun openBrowserFallback(context: Context, info: UpdateManifestInfo): Boolean {
+        val apkIntent = Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(apkIntent)
+            true
+        } catch (_: Exception) {
+            UpdateRepository.openExternalUpdate(context, info)
+        }
+    }
+
+    internal fun onInstallSucceeded(context: Context) {
+        cleanupOldApks(context)
+        _flowState.value = UpdateFlowState.Idle
+    }
+
+    internal fun onInstallFailed(context: Context, info: UpdateManifestInfo?, userAborted: Boolean) {
+        cleanupOldApks(context)
+        if (!userAborted && info != null) {
+            openBrowserFallback(context, info)
+        }
+        _flowState.value = UpdateFlowState.Idle
+    }
+}

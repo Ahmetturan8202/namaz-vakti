@@ -1,0 +1,55 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- Card Background (Dark Slate Glass) -->
+    <path
+        android:fillColor="#0B132B"
+        android:strokeColor="#E8B24A"
+        android:strokeWidth="2.5"
+        android:pathData="M18,4 h64 c7.7,0 14,6.3 14,14 v64 c0,7.7 -6.3,14 -14,14 h-64 c-7.7,0 -14,-6.3 -14,-14 v-64 c0,-7.7 6.3,-14 14,-14 Z" />
+
+    <!-- Subtle Inner Glow / Gradient Simulation -->
+    <path
+        android:fillColor="#152238"
+        android:pathData="M18,6 h64 c6.6,0 12,5.4 12,12 v24 c-20,4 -60,4 -88,0 v-24 c0,-6.6 5.4,-12 12,-12 Z" />
+
+    <!-- Bell Icon (Centrally Positioned) -->
+    <!-- Bell Top Ring -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M50,18 c-2.2,0 -4,1.8 -4,4 h8 c0,-2.2 -1.8,-4 -4,-4 Z" />
+
+    <!-- Bell Body -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M50,23 c-8.3,0 -13,6.2 -13,15 v10 l-3.5,3.5 c-0.6,0.6 -0.2,1.5 0.7,1.5 h31.6 c0.9,0 1.3,-0.9 0.7,-1.5 L63,48 v-10 c0,-8.8 -4.7,-15 -13,-15 Z" />
+
+    <!-- Bell Clapper -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M50,56.5 c2.5,0 4.5,-2 4.5,-4.5 h-9 c0,2.5 2,4.5 4.5,4.5 Z" />
+
+    <!-- Sound Off Slash Indicator (Diagonal Mute Bar) -->
+    <path
+        android:fillColor="#EF4444"
+        android:strokeColor="#0B132B"
+        android:strokeWidth="1.5"
+        android:pathData="M31,27 L69,57 c0.8,0.7 2,0.5 2.5,-0.3 c0.5,-0.8 0.3,-1.9 -0.5,-2.5 L34,24.2 c-0.8,-0.7 -2,-0.5 -2.5,0.3 c-0.5,0.8 -0.3,1.9 0.5,2.5 Z" />
+
+    <!-- Text Background Pill (Sessize Al) -->
+    <path
+        android:fillColor="#E8B24A"
+        android:pathData="M24,66 h52 c4.4,0 8,3.6 8,8 v1 c0,4.4 -3.6,8 -8,8 h-52 c-4.4,0 -8,-3.6 -8,-8 v-1 c0,-4.4 3.6,-8 8,-8 Z" />
+
+    <!-- Pill Inner Accent Bar / Graphic Text Representation -->
+    <path
+        android:fillColor="#0B132B"
+        android:pathData="M32,73 h36 c1.1,0 2,0.9 2,2 c0,1.1 -0.9,2 -2,2 h-36 c-1.1,0 -2,-0.9 -2,-2 c0,-1.1 0.9,-2 2,-2 Z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,71 h28 c0.6,0 1,0.5 1,1 c0,0.6 -0.4,1 -1,1 h-28 c-0.6,0 -1,-0.4 -1,-1 c0,-0.6 0.5,-1 1,-1 Z" />
+</vector>
