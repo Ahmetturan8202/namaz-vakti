@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.util.Log
+import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.widget.WidgetUpdateHelper
 import com.google.android.gms.location.Geofence
@@ -49,10 +50,22 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_SIMULATE_EXIT = "com.example.geofence.ACTION_SIMULATE_EXIT"
         const val ACTION_TEST_WAKEUP = "com.example.geofence.ACTION_TEST_WAKEUP"
         const val ACTION_FALLBACK_LOCATION_CHECK = "com.example.geofence.ACTION_FALLBACK_LOCATION_CHECK"
+
+        internal fun isDebugSimulationAllowed(action: String?, isDebugBuild: Boolean = BuildConfig.DEBUG): Boolean {
+            val isDebugAction = action == ACTION_TEST_WAKEUP ||
+                action == ACTION_SIMULATE_ENTER ||
+                action == ACTION_SIMULATE_EXIT
+            return !isDebugAction || isDebugBuild
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
+
+        if (!isDebugSimulationAllowed(action, BuildConfig.DEBUG)) {
+            Log.w(TAG, "Debug simulation action $action ignored in non-debug build")
+            return
+        }
 
         // 1. Geliştirici Test Simülasyonu: 20 Dk Kala Uyanma Testi
         if (action == ACTION_TEST_WAKEUP) {
@@ -74,7 +87,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                         isSimulation = true
                     )
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
             return
@@ -88,7 +101,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 try {
                     handleGeofenceExit(context, "Sultanahmet Camii (Test Simülasyonu)")
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
             return
@@ -102,7 +115,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 try {
                     handleFallbackLocationVerification(context)
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
             return
@@ -124,7 +137,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 try {
                     handleFallbackLocationVerification(context)
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
             return
@@ -176,7 +189,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error in GeofenceBroadcastReceiver processing", e)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }

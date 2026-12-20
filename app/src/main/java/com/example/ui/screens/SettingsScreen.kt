@@ -42,7 +42,9 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -105,7 +107,9 @@ fun SettingsScreen(
     onTestNotification: () -> Unit,
     religiousDayRemindersEnabled: Boolean = false,
     onToggleReligiousDayReminders: (Boolean) -> Unit = {},
-    onUpdateFound: (UpdateManifestInfo) -> Unit = {}
+    onUpdateFound: (UpdateManifestInfo) -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
+    onOpenWhatsNew: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -476,6 +480,22 @@ fun SettingsScreen(
         // 7. Hakkında
         item {
             SettingsGroup(title = "Hakkında") {
+                SettingsListRow(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = "Yenilikler",
+                    subtitle = "Son güncellemeler ve özellik rehberi",
+                    onClick = onOpenWhatsNew,
+                    modifier = Modifier.testTag("settings_whats_new_row")
+                )
+                SettingsDivider()
+                SettingsListRow(
+                    icon = Icons.Outlined.Replay,
+                    title = "Tanıtımı tekrar göster",
+                    subtitle = "İlk kullanım rehberini ve ana ekran ipuçlarını yeniden başlat",
+                    onClick = onReplayOnboarding,
+                    modifier = Modifier.testTag("settings_replay_onboarding_row")
+                )
+                SettingsDivider()
                 SettingsListRow(
                     icon = Icons.Outlined.Info,
                     title = "Namaz Vakti",

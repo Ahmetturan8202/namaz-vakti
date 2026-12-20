@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -19,6 +20,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -30,6 +32,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -40,21 +44,17 @@ import com.example.R
 class ComboPrayerGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetPrayerUiData(context)
-        scheduleQuarterHourOrPrayerAlarm(
-            context = context,
-            receiverClass = ComboPrayerWidgetProvider::class.java,
-            requestCode = 2101,
-            action = ComboPrayerWidgetProvider.ACTION_WIDGET_TICK,
-            day = data.prayerDay
-        )
+        val initialData = loadWidgetPrayerUiData(context)
         provideContent {
+            val prefs = currentState<Preferences>()
+            val liveData = initialData.fromPreferences(prefs)
             ExpressiveGlanceTheme(context) {
                 PrayerBoardGlanceContent(
                     context = context,
-                    data = data,
+                    data = liveData,
                     showHijriBadge = false,
                     showSilenceBar = true
                 )
@@ -66,21 +66,17 @@ class ComboPrayerGlanceWidget : GlanceAppWidget() {
 class PrayerTimesGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetPrayerUiData(context)
-        scheduleQuarterHourOrPrayerAlarm(
-            context = context,
-            receiverClass = PrayerTimesWidgetProvider::class.java,
-            requestCode = 2201,
-            action = PrayerTimesWidgetProvider.ACTION_WIDGET_TICK,
-            day = data.prayerDay
-        )
+        val initialData = loadWidgetPrayerUiData(context)
         provideContent {
+            val prefs = currentState<Preferences>()
+            val liveData = initialData.fromPreferences(prefs)
             ExpressiveGlanceTheme(context) {
                 PrayerBoardGlanceContent(
                     context = context,
-                    data = data,
+                    data = liveData,
                     showHijriBadge = true,
                     showSilenceBar = false
                 )
@@ -92,21 +88,17 @@ class PrayerTimesGlanceWidget : GlanceAppWidget() {
 class PrayerLegacyGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetPrayerUiData(context)
-        scheduleQuarterHourOrPrayerAlarm(
-            context = context,
-            receiverClass = PrayerWidgetProvider::class.java,
-            requestCode = 2001,
-            action = PrayerWidgetProvider.ACTION_WIDGET_TICK,
-            day = data.prayerDay
-        )
+        val initialData = loadWidgetPrayerUiData(context)
         provideContent {
+            val prefs = currentState<Preferences>()
+            val liveData = initialData.fromPreferences(prefs)
             ExpressiveGlanceTheme(context) {
                 PrayerBoardGlanceContent(
                     context = context,
-                    data = data,
+                    data = liveData,
                     showHijriBadge = true,
                     showSilenceBar = false
                 )
@@ -365,7 +357,11 @@ private fun PrayerBoardGlanceContent(
                         )
                         Spacer(modifier = GlanceModifier.width(5.dp))
                         Text(
-                            text = if (data.isLocationLocked) "Sessizde (Konum Kilitli)" else "Sessize Al",
+                            text = when {
+                                data.isLocationLocked && data.missingBackgroundLocation -> "Sessizde (Manuel Aç)"
+                                data.isLocationLocked -> "Sessizde (Konum Kilitli)"
+                                else -> "Sessize Al"
+                            },
                             style = TextStyle(
                                 color = if (data.isLocationLocked) {
                                     GlanceTheme.colors.onPrimary

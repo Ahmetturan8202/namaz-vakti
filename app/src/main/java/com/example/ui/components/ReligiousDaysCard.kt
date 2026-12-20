@@ -1,14 +1,10 @@
 package com.example.ui.components
 
-import android.content.Context
-import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,10 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,14 +31,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -49,36 +40,52 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.data.local.AppDatabase
 import com.example.data.local.ReligiousDaysCatalog
 import com.example.data.model.ReligiousCategory
 import com.example.data.model.ReligiousDay
+import com.example.notification.ReligiousDayReminderManager
 import com.example.ui.theme.AppDimens
+import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.TabularNumberSmall
+import com.example.ui.theme.performExpressiveTick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -91,30 +98,91 @@ sealed interface ReligiousDaysScope {
 }
 
 /**
- * Dini Günler ve Hicri Takvim için ortak liste bileşeni.
- * Hem ReligiousDaysScreen hem ReligiousDaysBottomSheet aynı veri kaynağını,
- * aynı "Sıradaki" hesabını ve aynı akşam (maghrib) geri sayımını kullanır.
+ * Dini Günler ve Hicri Takvim için ortak zaman akışı ve Hero bileşeni.
+ * Hem ReligiousDaysScreen hem ReligiousDaysBottomSheet aynı Hero, 12 aylık Hicri şerit,
+ * tek satırlık filtreler, bayram gruplaması ve detay alt sayfasını kullanır.
  */
 @Composable
 fun ReligiousDaysCard(
     modifier: Modifier = Modifier,
     initialCategory: ReligiousCategory = ReligiousCategory.ALL,
-    scope: ReligiousDaysScope = ReligiousDaysScope.Upcoming,
-    showHeader: Boolean = true,
+    scope: ReligiousDaysScope = ReligiousDaysScope.AllYears,
+    showHeader: Boolean = false,
     showNextHero: Boolean = true,
     searchQuery: String = "",
-    maxHeight: Dp? = null
+    maxHeight: Dp? = null,
+    remindersEnabledOverride: Boolean? = null,
+    onRemindersChanged: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    var selectedCategory by remember { mutableStateOf(initialCategory) }
-    var expandedDayId by remember { mutableStateOf<String?>(null) }
-    var isPastExpanded by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
 
-    // Dakika başına güncellenen yerel tarih-saat (UTC kayması yok)
-    val nowDateTime by produceState(initialValue = LocalDateTime.now()) {
-        while (true) {
-            value = LocalDateTime.now()
-            delay(30_000L)
+    var selectedFilter by remember(initialCategory) {
+        mutableStateOf(
+            when (initialCategory) {
+                ReligiousCategory.KANDIL -> TimelineFilter.KANDIL
+                ReligiousCategory.BAYRAM -> TimelineFilter.BAYRAM
+                ReligiousCategory.MUBARAK_MONTH -> TimelineFilter.MUBARAK_MONTH
+                else -> TimelineFilter.ALL
+            }
+        )
+    }
+    var selectedHijriKey by remember { mutableStateOf<String?>(null) }
+    var pendingScrollHijriKey by remember { mutableStateOf<String?>(null) }
+    var detailEntry by remember { mutableStateOf<ReligiousTimelineEntry?>(null) }
+
+    // Hatırlatıcı durumunu SharedPreferences ile senkron tut
+    var localRemindersEnabled by remember {
+        mutableStateOf(ReligiousDayReminderManager.isEnabled(context))
+    }
+    val remindersEnabled = remindersEnabledOverride ?: localRemindersEnabled
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val actual = ReligiousDayReminderManager.isEnabled(context)
+        localRemindersEnabled = actual
+        onRemindersChanged?.invoke(actual)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            ReligiousDayReminderManager.setEnabled(context, true)
+            localRemindersEnabled = true
+            onRemindersChanged?.invoke(true)
+        }
+    }
+
+    val toggleReminders: () -> Unit = {
+        val target = !remindersEnabled
+        if (target && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            ReligiousDayReminderManager.setEnabled(context, target)
+            localRemindersEnabled = target
+            onRemindersChanged?.invoke(target)
+        }
+    }
+
+    // Ekran görünürken her dakika geri sayımı güncelle
+    var isResumed by remember { mutableStateOf(false) }
+    var nowDateTime by remember { mutableStateOf(LocalDateTime.now()) }
+    LifecycleResumeEffect(Unit) {
+        isResumed = true
+        nowDateTime = LocalDateTime.now()
+        onPauseOrDispose { isResumed = false }
+    }
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        while (isActive) {
+            delay(60_000L)
+            nowDateTime = LocalDateTime.now()
         }
     }
     val todayDate: LocalDate = nowDateTime.toLocalDate()
@@ -133,719 +201,624 @@ fun ReligiousDaysCard(
         }
     }
 
+    val allCatalogDays = remember(todayDate) {
+        ReligiousDaysCatalog.getDaysThroughYear(todayDate.year + 3)
+    }
+    val hijriMonthTabs = remember(todayDate, allCatalogDays) {
+        buildNext12HijriMonths(todayDate, allCatalogDays)
+    }
+    LaunchedEffect(hijriMonthTabs) {
+        if (selectedHijriKey == null && hijriMonthTabs.isNotEmpty()) {
+            selectedHijriKey = hijriMonthTabs.first().monthYear.key
+        }
+    }
+
     val nextDay = remember(todayDate) {
         ReligiousDaysCatalog.getNextReligiousDay(todayDate)
     }
 
     val yearFilter = (scope as? ReligiousDaysScope.Year)?.year
-    val filteredAll = remember(selectedCategory, yearFilter, searchQuery, todayDate) {
+    val searchCategory = when (selectedFilter) {
+        TimelineFilter.ALL, TimelineFilter.PAST -> ReligiousCategory.ALL
+        TimelineFilter.KANDIL -> ReligiousCategory.KANDIL
+        TimelineFilter.BAYRAM -> ReligiousCategory.BAYRAM
+        TimelineFilter.MUBARAK_MONTH -> ReligiousCategory.MUBARAK_MONTH
+    }
+
+    val rawFilteredDays = remember(searchCategory, yearFilter, searchQuery, todayDate) {
         ReligiousDaysCatalog.searchAndFilter(
             query = searchQuery,
-            category = selectedCategory,
+            category = searchCategory,
             year = yearFilter,
             onlyUpcoming = false,
             referenceDate = todayDate
         )
     }
 
-    val upcomingList = remember(filteredAll, todayDate) {
-        filteredAll.filter { it.isUpcoming(todayDate) }
-    }
-    val pastList = remember(filteredAll, todayDate) {
-        filteredAll.filter { !it.isUpcoming(todayDate) }
-            .sortedByDescending { it.dateIso }
-    }
-
-    val categoryOptions = remember {
-        listOf(
-            ReligiousCategory.ALL to "Tümü",
-            ReligiousCategory.KANDIL to "Kandiller",
-            ReligiousCategory.BAYRAM to "Bayramlar",
-            ReligiousCategory.MUBARAK_MONTH to "Üç Aylar",
-            ReligiousCategory.SPECIAL_DAY to "Özel Günler"
-        )
-    }
-    val categoryRowState = rememberLazyListState()
-    LaunchedEffect(selectedCategory) {
-        val idx = categoryOptions.indexOfFirst { it.first == selectedCategory }
-        if (idx >= 0) {
-            categoryRowState.animateScrollToItem(idx)
+    val groupedEntries = remember(rawFilteredDays, selectedFilter, todayDate) {
+        val grouped = groupBayramEntries(rawFilteredDays)
+        when (selectedFilter) {
+            TimelineFilter.PAST -> grouped.filter { !it.endDate.isAfter(todayDate.minusDays(1)) }
+            else -> grouped.filter { !it.endDate.isBefore(todayDate) }
         }
     }
 
-    // Seçilen yıl/kapsama göre geçmiş bölümünün görünürlüğü
-    val showPastSection = pastList.isNotEmpty() && when (scope) {
-        ReligiousDaysScope.Upcoming -> true
-        ReligiousDaysScope.AllYears -> true
-        is ReligiousDaysScope.Year -> true
+    val sections = remember(groupedEntries, selectedFilter) {
+        buildTimelineSections(
+            entries = groupedEntries,
+            descending = selectedFilter == TimelineFilter.PAST
+        )
     }
-    val effectiveHeaderSubtitle = when (scope) {
-        ReligiousDaysScope.Upcoming -> "Yaklaşan dini günler (tüm yıllar)"
-        ReligiousDaysScope.AllYears -> "Tüm yıllar · Diyanet & Tahmini"
-        is ReligiousDaysScope.Year -> "${scope.year} Yılı Takvimi"
-    }
-    val totalCount = upcomingList.size + pastList.size
 
-    Card(
-        shape = RoundedCornerShape(AppDimens.CardRadius),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    val listState = rememberLazyListState()
+    val hijriRowState = rememberLazyListState()
+    val filterRowState = rememberLazyListState()
+
+    val showHeroInList = showNextHero &&
+        nextDay != null &&
+        searchQuery.isBlank() &&
+        selectedFilter != TimelineFilter.PAST
+
+    // Liste içinde üst öğelerin indeks offsetini hesapla
+    val topItemsCount = (if (showHeroInList) 1 else 0) + 2 // Hero? + Hicri Şerit + Filtre Çipleri
+
+    // Hicri ay hapına dokununca ilgili ay başlığına kaydır
+    LaunchedEffect(pendingScrollHijriKey, sections, showHeroInList) {
+        val key = pendingScrollHijriKey ?: return@LaunchedEffect
+        var runningOffset = topItemsCount
+        var foundIndex: Int? = null
+        for (section in sections) {
+            if (key in section.hijriMonthKeys) {
+                foundIndex = runningOffset
+                break
+            }
+            runningOffset += 1 + section.entries.size
+        }
+        if (foundIndex != null) {
+            listState.animateScrollToItem(foundIndex)
+        }
+        pendingScrollHijriKey = null
+    }
+
+    val sectionFirstIndexByKey = remember(sections, topItemsCount) {
+        buildMap {
+            var idx = topItemsCount
+            sections.forEach { section ->
+                put(section.key, idx)
+                idx += 1 + section.entries.size
+            }
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .then(if (maxHeight != null) Modifier.heightIn(max = maxHeight) else Modifier)
             .testTag("religious_days_card")
     ) {
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(AppDimens.SpaceSM)
+                .testTag("religious_days_list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = AppDimens.SpaceXL)
         ) {
-            if (showHeader) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = "Dini Günler Takvimi",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(AppDimens.SpaceSM))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Dini Günler & Hicri Takvim",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = effectiveHeaderSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = "$totalCount Tarih",
-                            style = TabularNumberSmall,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(AppDimens.SpaceSM))
-            }
-
-            if (showNextHero && nextDay != null) {
-                NextReligiousDayHero(
-                    day = nextDay,
-                    nowDateTime = nowDateTime,
-                    maghribTime = maghribByDate[nextDay.dateIso],
-                    onClick = {
-                        expandedDayId = if (expandedDayId == nextDay.id) null else nextDay.id
-                    }
-                )
-                Spacer(modifier = Modifier.height(AppDimens.SpaceSM))
-            }
-
-            // Kaydırılabilir Kategori Filtre Çipleri (seçili olan otomatik görünür alana kayar)
-            LazyRow(
-                state = categoryRowState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("religious_days_category_row"),
-                horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS),
-                contentPadding = PaddingValues(horizontal = 2.dp)
-            ) {
-                itemsIndexed(categoryOptions, key = { _, item -> item.first.name }) { _, (cat, label) ->
-                    val isSelected = selectedCategory == cat
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selectedCategory = if (isSelected && cat != ReligiousCategory.ALL) {
-                                ReligiousCategory.ALL
-                            } else {
-                                cat
-                            }
+            if (showHeroInList && nextDay != null) {
+                item(key = "hero_next_day") {
+                    ReligiousDayHeroCard(
+                        day = nextDay,
+                        nowDateTime = nowDateTime,
+                        maghribTime = maghribByDate[nextDay.dateIso],
+                        remindersEnabled = remindersEnabled,
+                        onToggleReminder = toggleReminders,
+                        onShare = {
+                            shareReligiousEntry(context, ReligiousTimelineEntry.Single(nextDay))
                         },
-                        label = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant,
-                            selectedBorderColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier
-                            .heightIn(min = AppDimens.MinTouchTarget)
-                            .testTag("religious_category_chip_${cat.name.lowercase()}")
+                        onOpenDetail = {
+                            detailEntry = ReligiousTimelineEntry.Single(nextDay)
+                        }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
+            // 12 Aylık Hicri Takvim Şeridi
+            item(key = "hijri_month_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyRow(
+                        state = hijriRowState,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hijri_month_strip")
+                    ) {
+                        itemsIndexed(
+                            items = hijriMonthTabs,
+                            key = { _, item -> item.monthYear.key }
+                        ) { index, tab ->
+                            val isSelected = selectedHijriKey == tab.monthYear.key
+                            HijriMonthPill(
+                                tab = tab,
+                                isSelected = isSelected,
+                                onClick = {
+                                    view.performExpressiveTick()
+                                    selectedHijriKey = tab.monthYear.key
+                                    if (selectedFilter == TimelineFilter.PAST) {
+                                        selectedFilter = TimelineFilter.ALL
+                                    } else {
+                                        val alreadyVisible = sections.any {
+                                            tab.monthYear.key in it.hijriMonthKeys
+                                        }
+                                        if (!alreadyVisible) {
+                                            selectedFilter = TimelineFilter.ALL
+                                        }
+                                    }
+                                    pendingScrollHijriKey = tab.monthYear.key
+                                    coroutineScope.launch {
+                                        hijriRowState.animateScrollToItem(index)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
-            if (upcomingList.isEmpty() && pastList.isEmpty()) {
-                Box(
+            // Tek Satırlık Kaydırılabilir Filtre Çipleri
+            item(key = "filter_chips_row") {
+                LazyRow(
+                    state = filterRowState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = AppDimens.SpaceXL),
-                    contentAlignment = Alignment.Center
+                        .testTag("religious_days_category_row")
                 ) {
-                    Text(
-                        text = "Seçilen kritere uygun dini gün bulunamadı.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                    itemsIndexed(
+                        items = TimelineFilter.entries,
+                        key = { _, filter -> filter.name }
+                    ) { idx, filter ->
+                        val isSelected = selectedFilter == filter
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                view.performExpressiveTick()
+                                selectedFilter = if (isSelected && filter != TimelineFilter.ALL) {
+                                    TimelineFilter.ALL
+                                } else {
+                                    filter
+                                }
+                                coroutineScope.launch {
+                                    filterRowState.animateScrollToItem(idx)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = filter.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("religious_filter_chip_${filter.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            if (sections.isEmpty()) {
+                item(key = "empty_state") {
+                    ReligiousDaysEmptyState(
+                        hasSearchQuery = searchQuery.isNotBlank(),
+                        isPastFilter = selectedFilter == TimelineFilter.PAST,
+                        onResetFilters = { selectedFilter = TimelineFilter.ALL }
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = true)
-                        .testTag("religious_days_list"),
-                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS),
-                    contentPadding = PaddingValues(bottom = AppDimens.SpaceXS)
-                ) {
-                    if (upcomingList.isEmpty() && scope == ReligiousDaysScope.Upcoming) {
-                        item(key = "empty_upcoming") {
-                            Text(
-                                text = "Bu filtrede yaklaşan dini gün bulunmuyor.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = AppDimens.SpaceMD)
-                            )
-                        }
-                    }
-
-                    items(upcomingList, key = { it.id }) { day ->
-                        val isExpanded = expandedDayId == day.id
-                        ReligiousDayListItem(
-                            day = day,
-                            isExpanded = isExpanded,
-                            isPast = false,
-                            nowDateTime = nowDateTime,
-                            maghribTime = maghribByDate[day.dateIso],
-                            onClick = {
-                                expandedDayId = if (isExpanded) null else day.id
-                            },
-                            onShare = { shareReligiousDay(context, day) }
+                sections.forEach { section ->
+                    item(key = section.key) {
+                        TimelineMonthHeader(
+                            title = section.headerTitle,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                         )
                     }
 
-                    if (showPastSection) {
-                        item(key = "past_group_header") {
-                            Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
-                            PastGroupHeader(
-                                count = pastList.size,
-                                isExpanded = isPastExpanded,
-                                onClick = { isPastExpanded = !isPastExpanded }
-                            )
-                        }
-
-                        if (isPastExpanded) {
-                            items(pastList, key = { "past_${it.id}" }) { day ->
-                                val isExpanded = expandedDayId == day.id
-                                ReligiousDayListItem(
-                                    day = day,
-                                    isExpanded = isExpanded,
-                                    isPast = true,
-                                    nowDateTime = nowDateTime,
-                                    maghribTime = maghribByDate[day.dateIso],
-                                    onClick = {
-                                        expandedDayId = if (isExpanded) null else day.id
-                                    },
-                                    onShare = { shareReligiousDay(context, day) }
-                                )
-                            }
-                        }
+                    itemsIndexed(
+                        items = section.entries,
+                        key = { _, entry -> "${selectedFilter.name}_${entry.key}" }
+                    ) { entryIdx, entry ->
+                        val isPastSection = selectedFilter == TimelineFilter.PAST
+                        val isLastInSection = entryIdx == section.entries.lastIndex
+                        ReligiousTimelineRow(
+                            entry = entry,
+                            today = todayDate,
+                            nowDateTime = nowDateTime,
+                            maghribByDate = maghribByDate,
+                            isPast = isPastSection,
+                            showBottomConnector = !isLastInSection,
+                            onClick = { detailEntry = entry }
+                        )
                     }
                 }
             }
         }
     }
+
+    detailEntry?.let { selected ->
+        ReligiousDayDetailSheet(
+            entry = selected,
+            nowDateTime = nowDateTime,
+            maghribTime = maghribByDate[selected.primaryDay.dateIso],
+            remindersEnabled = remindersEnabled,
+            onToggleReminder = toggleReminders,
+            onDismiss = { detailEntry = null }
+        )
+    }
 }
 
 @Composable
-private fun PastGroupHeader(
-    count: Int,
-    isExpanded: Boolean,
+private fun HijriMonthPill(
+    tab: HijriMonthTab,
+    isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dotColor = tab.indicatorCategory?.let { cat ->
+        val p = categoryPaletteFor(cat)
+        if (isDark) p.timelineDotDark else p.timelineDotLight
+    }
+    val labelText = if (tab.showYearInPill) {
+        "${tab.monthYear.monthName} ${tab.monthYear.year}"
+    } else {
+        tab.monthYear.monthName
+    }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = CircleShape,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            width = if (isSelected) 1.4.dp else 1.dp,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
         modifier = Modifier
-            .fillMaxWidth()
             .heightIn(min = AppDimens.MinTouchTarget)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .testTag("religious_days_past_header")
+            .clip(CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics {
+                contentDescription = buildString {
+                    append("${tab.monthYear.monthName} ${tab.monthYear.year}")
+                    if (tab.hasEvents) append(", dini gün içeriyor")
+                }
+            }
+            .testTag("hijri_pill_${tab.monthYear.key}")
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.SpaceSM, vertical = AppDimens.SpaceXS),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.History,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(AppDimens.SpaceXS))
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
             Text(
-                text = "Geçmiş ($count)",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = if (isExpanded) "Gizle" else "Göster",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (isExpanded) "Geçmiş günleri gizle" else "Geçmiş günleri göster",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                text = labelText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
 }
 
 @Composable
-private fun NextReligiousDayHero(
-    day: ReligiousDay,
+private fun TimelineMonthHeader(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        )
+    }
+}
+
+@Composable
+private fun ReligiousTimelineRow(
+    entry: ReligiousTimelineEntry,
+    today: LocalDate,
     nowDateTime: LocalDateTime,
-    maghribTime: String?,
+    maghribByDate: Map<String, String>,
+    isPast: Boolean,
+    showBottomConnector: Boolean,
     onClick: () -> Unit
 ) {
-    val today = nowDateTime.toLocalDate()
-    val isToday = day.isToday(today)
-    val eveningLabel = day.getEveningStartLabel()
-    val eveningCountdown = day.getEveningCountdownText(nowDateTime, maghribTime)
-    val badgeText = if (day.isEveningStart && isToday && eveningCountdown != null) {
-        if (eveningCountdown.startsWith("Bu gece")) "Bu gece" else "Bu akşam"
-    } else {
-        day.getRemainingDaysText(today)
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val palette = remember(entry.category) { categoryPaletteFor(entry.category) }
+    val dotColor = if (isDark) palette.timelineDotDark else palette.timelineDotLight
+    val badgeBg = if (isDark) palette.timelineBadgeBgDark else palette.timelineBadgeBgLight
+    val badgeFg = if (isDark) palette.timelineBadgeFgDark else palette.timelineBadgeFgLight
+
+    val isToday = when (entry) {
+        is ReligiousTimelineEntry.Single -> entry.day.isToday(today)
+        is ReligiousTimelineEntry.BayramGroup -> entry.days.any { it.isToday(today) }
     }
+    val badgeText = remember(entry, today, nowDateTime, maghribByDate) {
+        formatEntryBadgeText(entry, today, nowDateTime, maghribByDate)
+    }
+    val eveningLabel = entry.primaryDay.getEveningStartLabel()
 
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable { onClick() }
-            .testTag("next_religious_day_hero")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppDimens.SpaceSM),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "SIRADAKİ DİNİ GÜN",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 0.6.sp
-                    )
-                    if (day.isEstimated) {
-                        EstimatedBadge()
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50.dp),
-                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = TabularNumberSmall,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = day.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Text(
-                text = "${day.getFormattedDate()} ${day.dayOfWeek} · ${day.hijriDate}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (eveningLabel != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.NightsStay,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = buildString {
-                            append(eveningLabel)
-                            if (!eveningCountdown.isNullOrBlank()) {
-                                append(" · ")
-                                append(eveningCountdown)
-                            }
-                        },
-                        style = TabularNumberSmall,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+    val dayBadgeMain = when (entry) {
+        is ReligiousTimelineEntry.Single -> entry.day.getDayNumber()
+        is ReligiousTimelineEntry.BayramGroup -> {
+            if (entry.startDate.month == entry.endDate.month) {
+                "${entry.startDate.dayOfMonth}–${entry.endDate.dayOfMonth}"
+            } else {
+                "${entry.startDate.dayOfMonth}+"
             }
         }
     }
-}
+    val dayBadgeSub = entry.primaryDay.getShortMonthName()
 
-@Composable
-private fun ReligiousDayListItem(
-    day: ReligiousDay,
-    isExpanded: Boolean,
-    isPast: Boolean,
-    nowDateTime: LocalDateTime,
-    maghribTime: String?,
-    onClick: () -> Unit,
-    onShare: () -> Unit
-) {
-    val today = nowDateTime.toLocalDate()
-    val diff = day.getDaysDifference(today)
-    val isToday = diff == 0L
-    val eveningLabel = day.getEveningStartLabel()
-    val eveningCountdown = if (!isPast) day.getEveningCountdownText(nowDateTime, maghribTime) else null
-
-    val containerColor = when {
-        isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-        isPast -> MaterialTheme.colorScheme.surfaceContainerLow
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val borderColor = when {
-        isToday || isExpanded -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
-
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(if (isToday || isExpanded) 1.2.dp else 0.8.dp, borderColor),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isPast) 0.72f else 1f)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable { onClick() }
-            .animateContentSize(animationSpec = spring())
-            .testTag("religious_day_item_${day.id}")
+            .height(IntrinsicSize.Min)
+            .alpha(if (isPast) 0.68f else 1f),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
+        // Sol dikey zaman çizelgesi hattı ve kategori rengi noktası
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.SpaceSM, vertical = AppDimens.SpaceSM)
+                .width(20.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(
+                        if (showBottomConnector) {
+                            MaterialTheme.colorScheme.outlineVariant
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        }
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(if (isToday) 13.dp else 10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isToday) {
+                    badgeBg.copy(alpha = if (isDark) 0.65f else 0.72f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+            ),
+            border = BorderStroke(
+                width = if (isToday) 1.4.dp else 0.9.dp,
+                color = if (isToday) dotColor else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(22.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag("religious_day_item_${entry.key}")
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Sol Tarih Bloğu
+                // Sol büyük gün sayısı + kısa ay
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(15.dp),
                     color = if (isPast) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        MaterialTheme.colorScheme.surfaceContainer
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer
+                        badgeBg
                     },
-                    modifier = Modifier.size(width = 50.dp, height = 52.dp)
+                    modifier = Modifier.size(width = 56.dp, height = 56.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier.padding(horizontal = 2.dp)
                     ) {
                         Text(
-                            text = day.getDayNumber(),
-                            style = TabularNumberSmall,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isPast) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            }
+                            text = dayBadgeMain,
+                            style = TabularNumberSmall.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = if (dayBadgeMain.length > 3) 14.sp else 19.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = if (isPast) MaterialTheme.colorScheme.onSurfaceVariant else badgeFg,
+                            maxLines = 1
                         )
                         Text(
-                            text = day.getShortMonthName(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontSize = 11.sp,
+                            text = dayBadgeSub,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = if (isPast) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            }
+                                badgeFg.copy(alpha = 0.88f)
+                            },
+                            maxLines = 1
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(AppDimens.SpaceSM))
-
-                // Orta Başlık, Hicri tarih ve Kandil akşam açıklaması
+                // Orta: Başlık (titleMedium bold) + Hicri + Gün + Akşam bilgisi
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = day.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isPast) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            text = entry.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (day.isEstimated) {
-                            EstimatedBadge()
+                        if (entry.isEstimated) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "Tahmini",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
+                    val secondaryLine = when (entry) {
+                        is ReligiousTimelineEntry.Single -> "${entry.hijriDisplay} · ${entry.day.dayOfWeek}"
+                        is ReligiousTimelineEntry.BayramGroup -> "${formatEntryDateRangeLabel(entry)} · ${entry.hijriDisplay}"
+                    }
                     Text(
-                        text = "${day.hijriDate} · ${day.dayOfWeek}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp,
+                        text = secondaryLine,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     if (eveningLabel != null) {
-                        Text(
-                            text = if (isToday && !eveningCountdown.isNullOrBlank()) {
-                                "$eveningLabel · $eveningCountdown"
-                            } else {
-                                eveningLabel
-                            },
-                            style = TabularNumberSmall,
-                            fontSize = 13.sp,
-                            color = if (isPast) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(AppDimens.SpaceXS))
-
-                // Sağ Rozet & Genişletme İkonu
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = when {
-                            isToday -> MaterialTheme.colorScheme.primary
-                            isPast -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            diff <= 7 -> MaterialTheme.colorScheme.primaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        border = BorderStroke(
-                            0.8.dp,
-                            when {
-                                isToday || (!isPast && diff <= 7) -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.outlineVariant
-                            }
-                        )
-                    ) {
-                        Text(
-                            text = day.getRemainingDaysText(today),
-                            style = TabularNumberSmall,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = when {
-                                isToday -> MaterialTheme.colorScheme.onPrimary
-                                !isPast && diff <= 7 -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (isExpanded) "Daralt" else "Genişlet",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Genişletilebilir Detay Bölümü
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = AppDimens.SpaceSM),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    if (!isPast && eveningCountdown != null) {
-                        Text(
-                            text = "Akşam Başlangıcı: $eveningCountdown",
-                            style = TabularNumberSmall,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Text(
-                        text = "Anlam ve Önemi",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = day.spiritualSignificance,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = "Tavsiye Edilen İbadetler",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = day.recommendedWorship,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        OutlinedButton(
-                            onClick = onShare,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            modifier = Modifier.heightIn(min = AppDimens.MinTouchTarget)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Share,
+                                imageVector = Icons.Outlined.NightsStay,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                tint = dotColor,
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Paylaş",
-                                style = MaterialTheme.typography.labelLarge
+                                text = eveningLabel,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = dotColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                }
+
+                // Sağ durum rozeti ("X gün" / "Bu akşam" / "Bugün")
+                Surface(
+                    shape = CircleShape,
+                    color = when {
+                        isToday -> dotColor
+                        isPast -> MaterialTheme.colorScheme.surfaceContainer
+                        else -> badgeBg
+                    },
+                    border = if (isPast) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    } else {
+                        null
+                    }
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = TabularNumberSmall.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = when {
+                            isToday -> if (isDark) Color(0xFF0A1424) else Color.White
+                            isPast -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> badgeFg
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
             }
         }
@@ -853,41 +826,54 @@ private fun ReligiousDayListItem(
 }
 
 @Composable
-private fun EstimatedBadge() {
+private fun ReligiousDaysEmptyState(
+    hasSearchQuery: Boolean,
+    isPastFilter: Boolean,
+    onResetFilters: () -> Unit
+) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = AppDimens.SpaceMD)
+            .testTag("religious_days_empty_state")
     ) {
-        Text(
-            text = "Tahmini",
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppDimens.SpaceXL),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.EventBusy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp)
+            )
+            Text(
+                text = when {
+                    hasSearchQuery -> "Aramanızla eşleşen dini gün bulunamadı."
+                    isPastFilter -> "Bu dönemde geçmiş dini gün kaydı bulunmuyor."
+                    else -> "Bu filtrede yaklaşan dini gün bulunmuyor."
+                },
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            if (!hasSearchQuery && isPastFilter) {
+                TextButton(
+                    onClick = onResetFilters,
+                    modifier = Modifier.heightIn(min = AppDimens.MinTouchTarget)
+                ) {
+                    Text(
+                        text = "Yaklaşanlara Dön",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp)
+                    )
+                }
+            }
+        }
     }
-}
-
-private fun shareReligiousDay(context: Context, day: ReligiousDay) {
-    val shareText = buildString {
-        appendLine("${day.name} (${day.hijriDate}${if (day.isEstimated) " · Tahmini" else ""})")
-        appendLine("Miladi Tarih: ${day.getFormattedDate()} ${day.dayOfWeek}")
-        day.getEveningStartLabel()?.let { appendLine("Başlangıç: $it") }
-        appendLine()
-        appendLine("Anlamı:")
-        appendLine(day.spiritualSignificance)
-        appendLine()
-        appendLine("Tavsiye Edilen İbadetler:")
-        appendLine(day.recommendedWorship)
-        appendLine()
-        appendLine("Namaz Vakti & Diyanet Takvimi ile paylaşıldı.")
-    }
-
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, day.name)
-        putExtra(Intent.EXTRA_TEXT, shareText)
-    }
-    context.startActivity(Intent.createChooser(intent, "${day.name} Paylaş"))
 }

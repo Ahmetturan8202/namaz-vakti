@@ -9,6 +9,7 @@ import android.content.Intent
 import android.location.Location
 import android.os.Build
 import android.util.Log
+import com.example.alarm.AlarmScheduler
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.MosqueEntity
 import com.example.widget.WidgetUpdateHelper
@@ -20,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -30,6 +34,7 @@ import kotlin.coroutines.resume
  *    - Schedules 45-minute post-prayer safety timeout.
  *    - Kural 3: Immediately checks user location once with getCurrentLocation(PRIORITY_BALANCED_POWER_ACCURACY);
  *      if user is already within radius (>= 45m) of any registered mosque, silences phone directly!
+ *    - Reschedules next day's Mosque Mode preparation alarms using daysMap.
  * 2. 45 minutes AFTER prayer time (ACTION_MOSQUE_MODE_TIMEOUT):
  *    - Safety timeout restores sound IF and ONLY IF IS_MUTED_BY_MOSQUE_MODE == true.
  *    - If user was already on silent/vibrate, ringer mode is NOT touched!
@@ -116,31 +121,51 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
                             return@launch
                         }
 
-                        val activeMosques = db.mosqueDao().getActiveMosques()
-                        if (activeMosques.isEmpty()) {
-                            Log.d(TAG, "No active mosques defined in Room DB. Skipping geofence creation.")
-                            return@launch
+                        try {
+                            val activeMosques = db.mosqueDao().getActiveMosques()
+                            if (activeMosques.isEmpty()) {
+                                Log.d(TAG, "No active mosques defined in Room DB. Skipping geofence creation.")
+                            } else {
+                                // Sanal çiti (Geofence) kur - ENTER ve 20s DWELL ile
+                                MosqueGeofenceManager.addMosqueGeofences(
+                                    context = context,
+                                    mosques = activeMosques,
+                                    expirationMillis = 65 * 60 * 1000L // 20m before + 45m after prayer
+                                )
+
+                                // Namaz vaktinin girmesinden 45 dakika sonrasına çalışan güvenlik alarmı kur
+                                val safetyTimeoutTimeMillis = if (prayerTimeMillis > 0L) {
+                                    prayerTimeMillis + (45 * 60 * 1000L)
+                                } else {
+                                    System.currentTimeMillis() + (65 * 60 * 1000L)
+                                }
+                                scheduleSafetyTimeout(context, safetyTimeoutTimeMillis, prayerName)
+
+                                // Kural 3: O saniyede bir defaya mahsus kullanıcının mevcut konumunu kontrol et.
+                                // Kullanıcı o an zaten cami yarıçapı içindeyse doğrudan sessize al!
+                                val vibrateOnly = settings?.mosqueModeVibrateOnly ?: true
+                                checkAndSilenceIfAlreadyInMosque(context, activeMosques, vibrateOnly)
+                            }
+                        } finally {
+                            // Her durumda bir sonraki günün cami modu hazırlık alarmlarını planla
+                            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                            if (alarmManager != null && settings != null) {
+                                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                val allDays = db.prayerDao().getAllDays()
+                                val daysMap = allDays.associateBy { it.date }
+                                val anchorDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
+                                if (anchorDay != null) {
+                                    AlarmScheduler.scheduleMosqueModeAlarms(
+                                        context = context,
+                                        alarmManager = alarmManager,
+                                        todayEntity = anchorDay,
+                                        settings = settings,
+                                        daysMap = daysMap,
+                                        justTriggeredPrayerName = prayerName
+                                    )
+                                }
+                            }
                         }
-
-                        // Sanal çiti (Geofence) kur - ENTER ve 20s DWELL ile
-                        MosqueGeofenceManager.addMosqueGeofences(
-                            context = context,
-                            mosques = activeMosques,
-                            expirationMillis = 65 * 60 * 1000L // 20m before + 45m after prayer
-                        )
-
-                        // Namaz vaktinin girmesinden 45 dakika sonrasına çalışan güvenlik alarmı kur
-                        val safetyTimeoutTimeMillis = if (prayerTimeMillis > 0L) {
-                            prayerTimeMillis + (45 * 60 * 1000L)
-                        } else {
-                            System.currentTimeMillis() + (65 * 60 * 1000L)
-                        }
-                        scheduleSafetyTimeout(context, safetyTimeoutTimeMillis, prayerName)
-
-                        // Kural 3: O saniyede bir defaya mahsus kullanıcının mevcut konumunu kontrol et.
-                        // Kullanıcı o an zaten cami yarıçapı içindeyse doğrudan sessize al!
-                        val vibrateOnly = settings?.mosqueModeVibrateOnly ?: true
-                        checkAndSilenceIfAlreadyInMosque(context, activeMosques, vibrateOnly)
                     }
 
                     ACTION_MOSQUE_MODE_TIMEOUT -> {
@@ -172,7 +197,7 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling mosque mode alarm action: $action", e)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }

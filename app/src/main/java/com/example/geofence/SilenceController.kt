@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -34,7 +35,8 @@ data class SilenceActionResult(
     val usedVibrateFallbackDueToMissingDnd: Boolean,
     val locationLocked: Boolean,
     val locationPending: Boolean,
-    val message: String
+    val message: String,
+    val missingBackgroundLocationPermission: Boolean = false
 )
 
 data class UnmuteActionResult(
@@ -53,6 +55,7 @@ object SilenceController {
     private const val TAG = "SilenceController"
 
     const val KEY_TEMP_LOCATION_PENDING = "key_temp_location_pending"
+    const val KEY_HAS_ACTIVE_EXIT_GEOFENCE = "key_has_active_exit_geofence"
     const val KEY_SILENCE_VIBRATE_ONLY = "key_silence_vibrate_only"
     const val KEY_HAS_SAVED_PREVIOUS_MODE = "key_has_saved_previous_mode"
 
@@ -60,14 +63,22 @@ object SilenceController {
     const val CHANNEL_NAME_SILENT_MODE = "Sessiz mod"
     const val NOTIFICATION_ID_STATUS = 7720
     const val NOTIFICATION_ID_DND_PERMISSION = 7721
+    const val NOTIFICATION_ID_BG_LOCATION_PERMISSION = 7722
 
     private const val STATUS_NOTIFICATION_TIMEOUT_MS = 10_000L
     private const val LOCATION_FETCH_TIMEOUT_MS = 4_000L
     private const val REQUEST_CODE_DND_SETTINGS = 8821
     private const val REQUEST_CODE_OPEN_APP = 8822
+    private const val REQUEST_CODE_BG_LOCATION_SETTINGS = 8823
 
     fun isSilencedOrLocked(context: Context): Boolean {
         return MosqueGeofenceManager.isTempLocationLocked(context)
+    }
+
+    fun hasActiveExitGeofence(context: Context): Boolean {
+        return runCatching {
+            MosqueGeofenceManager.getPrefs(context).getBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
+        }.getOrDefault(false)
     }
 
     fun isLocationPending(context: Context): Boolean {
@@ -140,10 +151,15 @@ object SilenceController {
         val appliedMode = applyRingerModeSafely(audioManager, targetMode)
         val usedVibrateFallback = !hasDndAccess
 
+        val hasFine = MosqueGeofenceManager.hasFineLocationPermission(appContext)
+        val hasBackgroundLocation = MosqueGeofenceManager.hasBackgroundLocationPermission(appContext)
+        val canMonitorBackgroundExit = hasFine && hasBackgroundLocation
+
         // Önce anında kilit durumunu kaydet ve widget'ı güncelle ki kullanıcı beklemesin
         prefs.edit()
             .putBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, true)
-            .putBoolean(KEY_TEMP_LOCATION_PENDING, true)
+            .putBoolean(KEY_TEMP_LOCATION_PENDING, canMonitorBackgroundExit)
+            .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
             .putBoolean(MosqueGeofenceManager.KEY_IS_SILENCED, true)
             .putString(MosqueGeofenceManager.KEY_ACTIVE_MOSQUE_NAME, "Konum Kilidi")
             .apply()
@@ -151,20 +167,39 @@ object SilenceController {
         triggerConfirmationHaptic(appContext)
         WidgetUpdateHelper.updateAllSuspend(appContext)
 
-        // En fazla 4 sn içinde konum al ve 60m geofence kilidini kur
-        val location = fetchLocationWithShortTimeout(appContext, LOCATION_FETCH_TIMEOUT_MS)
-        val locationLocked = if (location != null) {
-            registerTempExitGeofence(appContext, location.latitude, location.longitude)
+        val locationLocked: Boolean
+        val locationPending: Boolean
+        val missingBgPermission = !canMonitorBackgroundExit
+
+        if (canMonitorBackgroundExit) {
+            // En fazla 4 sn içinde konum al ve 60m geofence kilidini kur
+            val location = fetchLocationWithShortTimeout(appContext, LOCATION_FETCH_TIMEOUT_MS)
+            locationLocked = if (location != null) {
+                registerTempExitGeofence(appContext, location.latitude, location.longitude)
+            } else {
+                false
+            }
+            locationPending = !locationLocked
+            prefs.edit()
+                .putBoolean(KEY_TEMP_LOCATION_PENDING, locationPending)
+                .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, locationLocked)
+                .apply()
         } else {
-            false
+            // Android 10+ arka plan konum izni ('Her zaman izin ver') yoksa KEY_TEMP_LOCATION_PENDING'i
+            // açık bırakma ki MainActivity.onResume sürekli tekrar denemesin.
+            locationLocked = false
+            locationPending = false
+            prefs.edit()
+                .putBoolean(KEY_TEMP_LOCATION_PENDING, false)
+                .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
+                .apply()
         }
 
-        val locationPending = !locationLocked
-        prefs.edit()
-            .putBoolean(KEY_TEMP_LOCATION_PENDING, locationPending)
-            .apply()
-
         val statusMessage = when {
+            missingBgPermission && usedVibrateFallback ->
+                "Titreşim moduna alındı. Çıkışta otomatik ses açma için 'Her zaman izin ver' konum izni ve tam sessiz için DND izni verin."
+            missingBgPermission ->
+                "Cihaz sessize alındı. 'Her zaman izin ver' arka plan konum izni olmadığı için ayrılınca ses otomatik açılmayacak."
             usedVibrateFallback && locationLocked ->
                 "Titreşim moduna alındı (60m konum kilitli). Tam sessiz için izin verin."
             usedVibrateFallback ->
@@ -183,6 +218,11 @@ object SilenceController {
             if (usedVibrateFallback) {
                 showDndPermissionPromptNotification(appContext)
             }
+            if (missingBgPermission) {
+                showBackgroundLocationPromptNotification(appContext)
+            } else {
+                dismissBackgroundLocationPromptNotification(appContext)
+            }
             showStatusNotification(
                 context = appContext,
                 title = if (appliedMode == AudioManager.RINGER_MODE_SILENT) "Sessiz mod aktif" else "Titreşim modu aktif",
@@ -198,12 +238,14 @@ object SilenceController {
             usedVibrateFallbackDueToMissingDnd = usedVibrateFallback,
             locationLocked = locationLocked,
             locationPending = locationPending,
-            message = statusMessage
+            message = statusMessage,
+            missingBackgroundLocationPermission = missingBgPermission
         )
     }
 
     /**
      * Uygulama öne geldiğinde bekleyen konum kilidi varsa tamamlar.
+     * Arka plan konum izni ('Her zaman izin ver') yoksa sonsuz yeniden denemeyi önlemek için bayrağı temizler.
      */
     suspend fun completePendingLocationLockIfNeeded(context: Context): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
@@ -212,11 +254,22 @@ object SilenceController {
         val isPending = prefs.getBoolean(KEY_TEMP_LOCATION_PENDING, false)
         if (!isLocked || !isPending) return@withContext false
 
+        if (!MosqueGeofenceManager.hasFineLocationPermission(appContext) ||
+            !MosqueGeofenceManager.hasBackgroundLocationPermission(appContext)
+        ) {
+            prefs.edit()
+                .putBoolean(KEY_TEMP_LOCATION_PENDING, false)
+                .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
+                .apply()
+            return@withContext false
+        }
+
         val location = fetchLocationWithShortTimeout(appContext, LOCATION_FETCH_TIMEOUT_MS) ?: return@withContext false
         val registered = registerTempExitGeofence(appContext, location.latitude, location.longitude)
         if (registered) {
             prefs.edit()
                 .putBoolean(KEY_TEMP_LOCATION_PENDING, false)
+                .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, true)
                 .apply()
             WidgetUpdateHelper.updateAllSuspend(appContext)
         }
@@ -250,6 +303,7 @@ object SilenceController {
         prefs.edit()
             .putBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, false)
             .putBoolean(KEY_TEMP_LOCATION_PENDING, false)
+            .putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
             .putBoolean(KEY_HAS_SAVED_PREVIOUS_MODE, false)
             .putBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
             .putBoolean(MosqueGeofenceManager.KEY_IS_SILENCED, false)
@@ -260,6 +314,7 @@ object SilenceController {
 
         MosqueGeofenceManager.dismissMosqueActiveNotification(appContext)
         dismissDndPermissionPromptNotification(appContext)
+        dismissBackgroundLocationPromptNotification(appContext)
 
         val message = "Ses açıldı ve konum kilidi kaldırıldı ($reason)."
         if (showStatusNotification) {
@@ -359,7 +414,9 @@ object SilenceController {
         latitude: Double,
         longitude: Double
     ): Boolean {
-        if (!MosqueGeofenceManager.hasFineLocationPermission(context)) {
+        if (!MosqueGeofenceManager.hasFineLocationPermission(context) ||
+            !MosqueGeofenceManager.hasBackgroundLocationPermission(context)
+        ) {
             return false
         }
 
@@ -504,6 +561,52 @@ object SilenceController {
         runCatching {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             manager?.cancel(NOTIFICATION_ID_DND_PERMISSION)
+        }
+    }
+
+    private fun showBackgroundLocationPromptNotification(context: Context) {
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            ensureSilentModeChannel(manager)
+
+            val settingsIntent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            ).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            val settingsPi = PendingIntent.getActivity(
+                context,
+                REQUEST_CODE_BG_LOCATION_SETTINGS,
+                settingsIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val text = "Çıkışta sesin otomatik açılması için Konum iznini 'Her zaman izin ver' olarak ayarlayın."
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID_SILENT_MODE)
+                .setSmallIcon(android.R.drawable.ic_lock_silent_mode)
+                .setContentTitle("Arka plan konum izni gerekli")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(STATUS_NOTIFICATION_TIMEOUT_MS)
+                .setContentIntent(settingsPi)
+                .build()
+
+            manager.notify(NOTIFICATION_ID_BG_LOCATION_PERMISSION, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission missing when showing background location prompt", e)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to show background location prompt notification", e)
+        }
+    }
+
+    private fun dismissBackgroundLocationPromptNotification(context: Context) {
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.cancel(NOTIFICATION_ID_BG_LOCATION_PERMISSION)
         }
     }
 

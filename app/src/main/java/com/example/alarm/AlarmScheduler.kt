@@ -22,6 +22,7 @@ object AlarmScheduler {
     const val EXTRA_PRAYER_TIME = "extra_prayer_time"
     const val EXTRA_OFFSET_MINUTES = "extra_offset_minutes"
     const val EXTRA_IS_AGGRESSIVE = "extra_is_aggressive"
+    const val EXTRA_REQUEST_CODE = "extra_request_code"
 
     const val REQUEST_CODE_BASE = 1000
     const val REQUEST_CODE_EARLY_BASE = 2000
@@ -29,14 +30,20 @@ object AlarmScheduler {
 
     data class PrayerScheduleConfig(
         val name: String,
-        val timeStr: String,
         val exactEnabled: Boolean,
         val days: String,
         val earlyEnabled: Boolean,
-        val offsetMinutes: Int
+        val offsetMinutes: Int,
+        val timeSelector: (PrayerDayEntity) -> String
     )
 
-    fun scheduleAllAlarms(context: Context, todayEntity: PrayerDayEntity, settings: AlarmSettingsEntity) {
+    fun scheduleAllAlarms(
+        context: Context,
+        todayEntity: PrayerDayEntity,
+        settings: AlarmSettingsEntity,
+        daysMap: Map<String, PrayerDayEntity> = emptyMap(),
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
         // Check if exact alarm permission is granted on Android 12+
@@ -46,22 +53,15 @@ object AlarmScheduler {
             }
         }
 
-        // 1. Schedule Aggressive Fajr Alarm (Sunrise minus 60 minutes)
+        // 1. Schedule Aggressive Fajr Alarm
         if (settings.aggressiveFajrAlarmEnabled) {
-            scheduleAggressiveFajrAlarm(context, alarmManager, todayEntity, settings)
+            scheduleAggressiveFajrAlarm(context, alarmManager, todayEntity, settings, daysMap, nowMillis)
         } else {
             cancelAlarm(context, alarmManager, REQUEST_CODE_AGGRESSIVE)
         }
 
         // 2. Schedule standard prayers with per-prayer exact notification and early reminder
-        val prayers = listOf(
-            PrayerScheduleConfig("İmsak", todayEntity.fajr, settings.fajrEnabled, settings.fajrDays, settings.fajrEarlyEnabled, settings.fajrOffsetMinutes),
-            PrayerScheduleConfig("Güneş", todayEntity.sunrise, settings.sunriseEnabled, settings.sunriseDays, settings.sunriseEarlyEnabled, settings.sunriseOffsetMinutes),
-            PrayerScheduleConfig("Öğle", todayEntity.dhuhr, settings.dhuhrEnabled, settings.dhuhrDays, settings.dhuhrEarlyEnabled, settings.dhuhrOffsetMinutes),
-            PrayerScheduleConfig("İkindi", todayEntity.asr, settings.asrEnabled, settings.asrDays, settings.asrEarlyEnabled, settings.asrOffsetMinutes),
-            PrayerScheduleConfig("Akşam", todayEntity.maghrib, settings.maghribEnabled, settings.maghribDays, settings.maghribEarlyEnabled, settings.maghribOffsetMinutes),
-            PrayerScheduleConfig("Yatsı", todayEntity.isha, settings.ishaEnabled, settings.ishaDays, settings.ishaEarlyEnabled, settings.ishaOffsetMinutes)
-        )
+        val prayers = buildPrayerConfigs(settings)
 
         prayers.forEachIndexed { index, config ->
             val exactCode = REQUEST_CODE_BASE + index
@@ -69,14 +69,36 @@ object AlarmScheduler {
 
             // A) Vakit Girdiğinde Bildirim (Exact time, offset=0)
             if (config.exactEnabled) {
-                schedulePrayerAlarm(context, alarmManager, todayEntity.date, config.name, config.timeStr, 0, exactCode, settings)
+                schedulePrayerAlarm(
+                    context = context,
+                    alarmManager = alarmManager,
+                    anchorEntity = todayEntity,
+                    daysMap = daysMap,
+                    name = config.name,
+                    offsetMinutes = 0,
+                    requestCode = exactCode,
+                    settings = settings,
+                    minTimeMillis = nowMillis,
+                    timeSelector = config.timeSelector
+                )
             } else {
                 cancelAlarm(context, alarmManager, exactCode)
             }
 
             // B) Vakit Öncesinde Bildirim (Early reminder, offset > 0)
             if (config.earlyEnabled && config.offsetMinutes > 0) {
-                schedulePrayerAlarm(context, alarmManager, todayEntity.date, config.name, config.timeStr, config.offsetMinutes, earlyCode, settings)
+                schedulePrayerAlarm(
+                    context = context,
+                    alarmManager = alarmManager,
+                    anchorEntity = todayEntity,
+                    daysMap = daysMap,
+                    name = config.name,
+                    offsetMinutes = config.offsetMinutes,
+                    requestCode = earlyCode,
+                    settings = settings,
+                    minTimeMillis = nowMillis,
+                    timeSelector = config.timeSelector
+                )
             } else {
                 cancelAlarm(context, alarmManager, earlyCode)
             }
@@ -84,49 +106,147 @@ object AlarmScheduler {
 
         // 3. Schedule Smart Mosque Mode Preparation Alarms (20 minutes before each prayer)
         if (settings.mosqueModeEnabled) {
-            scheduleMosqueModeAlarms(context, alarmManager, todayEntity, settings)
+            scheduleMosqueModeAlarms(context, alarmManager, todayEntity, settings, daysMap, nowMillis = nowMillis)
         } else {
             cancelAllMosqueModeAlarms(context, alarmManager)
         }
     }
 
+    /**
+     * Reschedules ONLY the triggered alarm identified by [requestCode] so other imminent alarms
+     * (e.g., exact prayer alarm 1-2 minutes after an early reminder) are never shifted or cancelled.
+     */
+    fun rescheduleTriggeredAlarm(
+        context: Context,
+        requestCode: Int,
+        todayEntity: PrayerDayEntity,
+        settings: AlarmSettingsEntity,
+        daysMap: Map<String, PrayerDayEntity> = emptyMap(),
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val minNextTriggerMillis = nowMillis + 5_000L
+
+        if (requestCode == REQUEST_CODE_AGGRESSIVE) {
+            if (settings.aggressiveFajrAlarmEnabled) {
+                scheduleAggressiveFajrAlarm(
+                    context = context,
+                    alarmManager = alarmManager,
+                    todayEntity = todayEntity,
+                    settings = settings,
+                    daysMap = daysMap,
+                    minTimeMillis = minNextTriggerMillis
+                )
+            } else {
+                cancelAlarm(context, alarmManager, REQUEST_CODE_AGGRESSIVE)
+            }
+            return
+        }
+
+        val prayers = buildPrayerConfigs(settings)
+        when (requestCode) {
+            in REQUEST_CODE_BASE until (REQUEST_CODE_BASE + prayers.size) -> {
+                val index = requestCode - REQUEST_CODE_BASE
+                val config = prayers[index]
+                if (config.exactEnabled) {
+                    schedulePrayerAlarm(
+                        context = context,
+                        alarmManager = alarmManager,
+                        anchorEntity = todayEntity,
+                        daysMap = daysMap,
+                        name = config.name,
+                        offsetMinutes = 0,
+                        requestCode = requestCode,
+                        settings = settings,
+                        minTimeMillis = minNextTriggerMillis,
+                        timeSelector = config.timeSelector
+                    )
+                } else {
+                    cancelAlarm(context, alarmManager, requestCode)
+                }
+            }
+
+            in REQUEST_CODE_EARLY_BASE until (REQUEST_CODE_EARLY_BASE + prayers.size) -> {
+                val index = requestCode - REQUEST_CODE_EARLY_BASE
+                val config = prayers[index]
+                if (config.earlyEnabled && config.offsetMinutes > 0) {
+                    schedulePrayerAlarm(
+                        context = context,
+                        alarmManager = alarmManager,
+                        anchorEntity = todayEntity,
+                        daysMap = daysMap,
+                        name = config.name,
+                        offsetMinutes = config.offsetMinutes,
+                        requestCode = requestCode,
+                        settings = settings,
+                        minTimeMillis = minNextTriggerMillis,
+                        timeSelector = config.timeSelector
+                    )
+                } else {
+                    cancelAlarm(context, alarmManager, requestCode)
+                }
+            }
+        }
+    }
+
+    fun resolveRequestCode(prayerName: String, offsetMinutes: Int, isAggressive: Boolean): Int {
+        if (isAggressive) return REQUEST_CODE_AGGRESSIVE
+        val index = when (prayerName.trim()) {
+            "İmsak", "Fajr", "Sabah" -> 0
+            "Güneş", "Sunrise" -> 1
+            "Öğle", "Dhuhr" -> 2
+            "İkindi", "Asr" -> 3
+            "Akşam", "Maghrib" -> 4
+            "Yatsı", "Isha" -> 5
+            else -> return -1
+        }
+        return if (offsetMinutes > 0) REQUEST_CODE_EARLY_BASE + index else REQUEST_CODE_BASE + index
+    }
+
+    private fun buildPrayerConfigs(settings: AlarmSettingsEntity): List<PrayerScheduleConfig> = listOf(
+        PrayerScheduleConfig("İmsak", settings.fajrEnabled, settings.fajrDays, settings.fajrEarlyEnabled, settings.fajrOffsetMinutes) { it.fajr },
+        PrayerScheduleConfig("Güneş", settings.sunriseEnabled, settings.sunriseDays, settings.sunriseEarlyEnabled, settings.sunriseOffsetMinutes) { it.sunrise },
+        PrayerScheduleConfig("Öğle", settings.dhuhrEnabled, settings.dhuhrDays, settings.dhuhrEarlyEnabled, settings.dhuhrOffsetMinutes) { it.dhuhr },
+        PrayerScheduleConfig("İkindi", settings.asrEnabled, settings.asrDays, settings.asrEarlyEnabled, settings.asrOffsetMinutes) { it.asr },
+        PrayerScheduleConfig("Akşam", settings.maghribEnabled, settings.maghribDays, settings.maghribEarlyEnabled, settings.maghribOffsetMinutes) { it.maghrib },
+        PrayerScheduleConfig("Yatsı", settings.ishaEnabled, settings.ishaDays, settings.ishaEarlyEnabled, settings.ishaOffsetMinutes) { it.isha }
+    )
+
     private fun scheduleAggressiveFajrAlarm(
         context: Context,
         alarmManager: AlarmManager,
         todayEntity: PrayerDayEntity,
-        settings: AlarmSettingsEntity
+        settings: AlarmSettingsEntity,
+        daysMap: Map<String, PrayerDayEntity> = emptyMap(),
+        minTimeMillis: Long = System.currentTimeMillis()
     ) {
-        val calendar = parseDateTime(todayEntity.date, todayEntity.sunrise) ?: return
-        // Subtract user selected minutes (e.g. 15, 30, 45, 60, 90) for aggressive alarm
         val minutesBefore = if (settings.aggressiveFajrMinutesBeforeSunrise > 0) {
             settings.aggressiveFajrMinutesBeforeSunrise
         } else {
             60
         }
-        calendar.add(Calendar.MINUTE, -minutesBefore)
 
-        val now = System.currentTimeMillis()
-        // If it already passed today or is within 2 minutes of now (currently firing or just fired), advance to tomorrow!
-        if (calendar.timeInMillis <= now + 2 * 60 * 1000L) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-        }
-
-        // Find next enabled day
-        var daysChecked = 0
-        while (!isDayEnabled(calendar.get(Calendar.DAY_OF_WEEK), settings.fajrDays) && daysChecked < 7) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-            daysChecked++
-        }
-        if (daysChecked >= 7) {
+        val resolved = resolveNextPrayerTrigger(
+            anchorEntity = todayEntity,
+            daysMap = daysMap,
+            enabledDays = settings.fajrDays,
+            offsetMinutes = minutesBefore,
+            minTimeMillis = minTimeMillis,
+            timeSelector = { it.sunrise }
+        )
+        if (resolved == null) {
             cancelAlarm(context, alarmManager, REQUEST_CODE_AGGRESSIVE)
             return
         }
 
+        val (calendar, targetSunriseTime) = resolved
+
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, "Sabah Namazı Vakti Çıkıyor")
-            putExtra(EXTRA_PRAYER_TIME, todayEntity.sunrise)
+            putExtra(EXTRA_PRAYER_TIME, targetSunriseTime)
             putExtra(EXTRA_OFFSET_MINUTES, minutesBefore)
             putExtra(EXTRA_IS_AGGRESSIVE, true)
+            putExtra(EXTRA_REQUEST_CODE, REQUEST_CODE_AGGRESSIVE)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -147,7 +267,7 @@ object AlarmScheduler {
         val alarmClockInfo = AlarmManager.AlarmClockInfo(calendar.timeInMillis, showPendingIntent)
         try {
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
-            Log.d("AlarmScheduler", "Aggressive Fajr Alarm scheduled for: ${calendar.time} ($minutesBefore mins before sunrise)")
+            Log.d("AlarmScheduler", "Aggressive Fajr Alarm scheduled for: ${calendar.time} ($minutesBefore mins before sunrise $targetSunriseTime)")
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "Failed to schedule aggressive alarm", e)
         }
@@ -156,18 +276,15 @@ object AlarmScheduler {
     private fun schedulePrayerAlarm(
         context: Context,
         alarmManager: AlarmManager,
-        dateStr: String,
+        anchorEntity: PrayerDayEntity,
+        daysMap: Map<String, PrayerDayEntity>,
         name: String,
-        timeStr: String,
         offsetMinutes: Int,
         requestCode: Int,
-        settings: AlarmSettingsEntity
+        settings: AlarmSettingsEntity,
+        minTimeMillis: Long = System.currentTimeMillis(),
+        timeSelector: (PrayerDayEntity) -> String
     ) {
-        val calendar = parseDateTime(dateStr, timeStr) ?: return
-        if (offsetMinutes > 0) {
-            calendar.add(Calendar.MINUTE, -offsetMinutes)
-        }
-
         val prayerDays = when (name) {
             "İmsak" -> settings.fajrDays
             "Güneş" -> settings.sunriseDays
@@ -178,28 +295,27 @@ object AlarmScheduler {
             else -> settings.fajrDays
         }
 
-        val now = System.currentTimeMillis()
-        // If it already passed today or is within 2 minutes of now (currently firing or just fired), advance to next day!
-        if (calendar.timeInMillis <= now + 2 * 60 * 1000L) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-        }
-
-        // Find next enabled day
-        var daysChecked = 0
-        while (!isDayEnabled(calendar.get(Calendar.DAY_OF_WEEK), prayerDays) && daysChecked < 7) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-            daysChecked++
-        }
-        if (daysChecked >= 7) {
+        val resolved = resolveNextPrayerTrigger(
+            anchorEntity = anchorEntity,
+            daysMap = daysMap,
+            enabledDays = prayerDays,
+            offsetMinutes = offsetMinutes,
+            minTimeMillis = minTimeMillis,
+            timeSelector = timeSelector
+        )
+        if (resolved == null) {
             cancelAlarm(context, alarmManager, requestCode)
             return
         }
 
+        val (calendar, targetTimeStr) = resolved
+
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, name)
-            putExtra(EXTRA_PRAYER_TIME, timeStr)
+            putExtra(EXTRA_PRAYER_TIME, targetTimeStr)
             putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
             putExtra(EXTRA_IS_AGGRESSIVE, false)
+            putExtra(EXTRA_REQUEST_CODE, requestCode)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -220,9 +336,57 @@ object AlarmScheduler {
         val alarmClockInfo = AlarmManager.AlarmClockInfo(calendar.timeInMillis, showPendingIntent)
         try {
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
-            Log.d("AlarmScheduler", "Prayer alarm for $name scheduled for: ${calendar.time}")
+            Log.d("AlarmScheduler", "Prayer alarm for $name scheduled for: ${calendar.time} (time=$targetTimeStr)")
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "Failed to set prayer alarm for $name", e)
+        }
+    }
+
+    internal fun resolveNextPrayerTrigger(
+        anchorEntity: PrayerDayEntity,
+        daysMap: Map<String, PrayerDayEntity>,
+        enabledDays: String,
+        offsetMinutes: Int,
+        minTimeMillis: Long,
+        timeSelector: (PrayerDayEntity) -> String
+    ): Pair<Calendar, String>? {
+        val baseCal = parseDateOnly(anchorEntity.date) ?: Calendar.getInstance()
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        for (dayOffset in 0..14) {
+            val candidateDate = (baseCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+            }
+            if (!isDayEnabled(candidateDate.get(Calendar.DAY_OF_WEEK), enabledDays)) {
+                continue
+            }
+            val dateKey = sdf.format(candidateDate.time)
+            val dayEntity = daysMap[dateKey] ?: anchorEntity
+            val timeStr = timeSelector(dayEntity)
+            val triggerCal = parseDateTime(dateKey, timeStr) ?: continue
+            if (offsetMinutes > 0) {
+                triggerCal.add(Calendar.MINUTE, -offsetMinutes)
+            }
+            if (triggerCal.timeInMillis > minTimeMillis) {
+                return triggerCal to timeStr
+            }
+        }
+        return null
+    }
+
+    private fun parseDateOnly(dateStr: String): Calendar? {
+        return try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val date = sdf.parse(dateStr) ?: return null
+            Calendar.getInstance().apply {
+                time = date
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -281,29 +445,33 @@ object AlarmScheduler {
         context: Context,
         alarmManager: AlarmManager,
         todayEntity: PrayerDayEntity,
-        settings: AlarmSettingsEntity
+        settings: AlarmSettingsEntity,
+        daysMap: Map<String, PrayerDayEntity> = emptyMap(),
+        justTriggeredPrayerName: String? = null,
+        nowMillis: Long = System.currentTimeMillis()
     ) {
-        val congregationalPrayers = listOf(
-            Pair("Sabah", todayEntity.fajr),
-            Pair("Öğle", todayEntity.dhuhr),
-            Pair("İkindi", todayEntity.asr),
-            Pair("Akşam", todayEntity.maghrib),
-            Pair("Yatsı", todayEntity.isha)
+        val congregationalPrayers: List<Pair<String, (PrayerDayEntity) -> String>> = listOf(
+            "Sabah" to { it.fajr },
+            "Öğle" to { it.dhuhr },
+            "İkindi" to { it.asr },
+            "Akşam" to { it.maghrib },
+            "Yatsı" to { it.isha }
         )
 
-        congregationalPrayers.forEachIndexed { index, (name, timeStr) ->
-            val calendar = parseDateTime(todayEntity.date, timeStr) ?: return@forEachIndexed
-            val prayerTimeMillis = calendar.timeInMillis
+        val prepMinutes = if (settings.mosqueModePreparationMinutes > 0) settings.mosqueModePreparationMinutes else 20
 
-            // Exactly 20 minutes before prayer
-            val prepMinutes = if (settings.mosqueModePreparationMinutes > 0) settings.mosqueModePreparationMinutes else 20
-            calendar.add(Calendar.MINUTE, -prepMinutes)
+        congregationalPrayers.forEachIndexed { index, (name, timeSelector) ->
+            val minTime = if (name == justTriggeredPrayerName) nowMillis + 5_000L else nowMillis
+            val resolved = resolveNextPrayerTrigger(
+                anchorEntity = todayEntity,
+                daysMap = daysMap,
+                enabledDays = "1,2,3,4,5,6,7",
+                offsetMinutes = prepMinutes,
+                minTimeMillis = minTime,
+                timeSelector = timeSelector
+            ) ?: return@forEachIndexed
 
-            val now = System.currentTimeMillis()
-            if (calendar.timeInMillis <= now + 2 * 60 * 1000L) {
-                calendar.add(Calendar.DAY_OF_YEAR, 1)
-            }
-
+            val (calendar, _) = resolved
             val actualPrayerTimeMillis = calendar.timeInMillis + (prepMinutes * 60 * 1000L)
 
             val requestCode = REQUEST_CODE_MOSQUE_BASE + index

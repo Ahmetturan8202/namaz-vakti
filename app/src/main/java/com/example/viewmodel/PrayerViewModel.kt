@@ -15,6 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.alarm.AlarmActivity
 import com.example.alarm.AlarmScheduler
+import com.example.data.local.AppDatabase
 import com.example.data.local.DiyanetLocationCatalog
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.PrayerDayEntity
@@ -657,8 +658,15 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             val current = alarmSettings.value
             val mode = current.getModeForPrayer(prayerName)
             val soundUri = NotificationHelper.parseSoundUri(context, current.getSoundUriForPrayer(prayerName))
-            NotificationHelper.ensurePrayerChannelCreated(context, prayerName, mode, soundUri)
-            NotificationHelper.triggerTestNotificationWithDelay(context, 1500L)
+            val channelId = NotificationHelper.ensurePrayerChannelCreated(context, prayerName, mode, soundUri)
+            NotificationHelper.triggerTestNotificationWithDelay(
+                context = context,
+                delayMillis = 1500L,
+                prayerName = prayerName,
+                mode = mode,
+                soundUri = soundUri,
+                channelId = channelId
+            )
         }
     }
 
@@ -717,7 +725,8 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         try {
             val today = repository.getTodayEntity() ?: return@withContext
             val settings = repository.getSettings()
-            AlarmScheduler.scheduleAllAlarms(context, today, settings)
+            val daysMap = AppDatabase.getInstance(context).prayerDao().getAllDays().associateBy { it.date }
+            AlarmScheduler.scheduleAllAlarms(context, today, settings, daysMap)
             com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
             PrayerWidgetProvider.updateAllWidgets(context)
         } catch (e: Exception) {

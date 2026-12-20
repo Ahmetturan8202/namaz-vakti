@@ -1,5 +1,6 @@
 package com.example.data.update
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -26,11 +27,16 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                     Intent::class.java
                 )
                 if (confirmIntent != null) {
-                    runCatching {
-                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(confirmIntent)
-                    }.onFailure { err ->
-                        Log.w(TAG, "Unable to launch PackageInstaller confirmation intent", err)
+                    if (isAppInForeground(context)) {
+                        runCatching {
+                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(confirmIntent)
+                        }.onFailure { err ->
+                            Log.w(TAG, "Unable to launch PackageInstaller confirmation intent, posting notification", err)
+                            UpdateNotifier.showInstallConfirmationNotification(context.applicationContext, confirmIntent)
+                        }
+                    } else {
+                        UpdateNotifier.showInstallConfirmationNotification(context.applicationContext, confirmIntent)
                     }
                 }
             }
@@ -60,6 +66,15 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                     userAborted = status == PackageInstaller.STATUS_FAILURE_ABORTED
                 )
             }
+        }
+    }
+
+    private fun isAppInForeground(context: Context): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val processes = am.runningAppProcesses ?: return false
+        return processes.any {
+            it.processName == context.packageName &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         }
     }
 

@@ -2,7 +2,10 @@ package com.example.widget
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,7 +14,7 @@ import kotlinx.coroutines.launch
 /**
  * Merkezi Widget Güncelleme Yardımcısı.
  * Tüm Jetpack Glance widget'larını (Kombo, Vakitler, Hızlı Sessiz, Mini Sessiz, Kur'an ve Uyumlu Vakit)
- * arka plan coroutine üzerinde anında günceller.
+ * Glance Preferences state ile senkronize ederek arka plan coroutine üzerinde anında günceller.
  */
 object WidgetUpdateHelper {
 
@@ -27,17 +30,37 @@ object WidgetUpdateHelper {
 
     suspend fun updateAllSuspend(context: Context) {
         val appContext = context.applicationContext
-        runCatching { ComboPrayerGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating ComboPrayerGlanceWidget", it) }
-        runCatching { PrayerTimesGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating PrayerTimesGlanceWidget", it) }
-        runCatching { QuickSilenceGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating QuickSilenceGlanceWidget", it) }
-        runCatching { MiniSilenceGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating MiniSilenceGlanceWidget", it) }
-        runCatching { KuranGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating KuranGlanceWidget", it) }
-        runCatching { PrayerLegacyGlanceWidget().updateAll(appContext) }
-            .onFailure { Log.w(TAG, "Failed updating PrayerLegacyGlanceWidget", it) }
+        val data = loadWidgetPrayerUiData(appContext)
+        val widgets: List<GlanceAppWidget> = listOf(
+            ComboPrayerGlanceWidget(),
+            PrayerTimesGlanceWidget(),
+            QuickSilenceGlanceWidget(),
+            MiniSilenceGlanceWidget(),
+            KuranGlanceWidget(),
+            PrayerLegacyGlanceWidget()
+        )
+        val manager = runCatching { GlanceAppWidgetManager(appContext) }.getOrNull()
+
+        widgets.forEach { widget ->
+            runCatching {
+                val glanceIds = manager?.getGlanceIds(widget::class.java).orEmpty()
+                glanceIds.forEach { glanceId ->
+                    updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                        prefs.toMutablePreferences().apply {
+                            data.writeToPreferences(this)
+                        }
+                    }
+                    widget.update(appContext, glanceId)
+                }
+            }.onFailure {
+                Log.w(TAG, "Failed updating ${widget::class.java.simpleName}", it)
+            }
+        }
+
+        runCatching {
+            scheduleActiveWidgetTickAlarms(appContext, data.prayerDay)
+        }.onFailure {
+            Log.w(TAG, "Failed scheduling widget tick alarms", it)
+        }
     }
 }

@@ -151,8 +151,6 @@ object UpdateInstaller {
 
                 _flowState.value = UpdateFlowState.Installing(info)
                 installWithPackageInstaller(appContext, apkFile, info)
-                cleanupOldApks(appContext)
-                _flowState.value = UpdateFlowState.Idle
             } catch (_: CancellationException) {
                 cleanupOldApks(appContext)
                 _flowState.value = UpdateFlowState.Idle
@@ -319,5 +317,10 @@ object UpdateInstaller {
             openBrowserFallback(context, info)
         }
         _flowState.value = UpdateFlowState.Idle
+    }
+
+    @VisibleForTesting
+    internal fun setFlowStateForTest(state: UpdateFlowState) {
+        _flowState.value = state
     }
 }

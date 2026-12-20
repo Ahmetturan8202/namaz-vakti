@@ -2,22 +2,30 @@ package com.example.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.updateAll
 import androidx.glance.material3.ColorProviders
 import com.example.data.local.AppDatabase
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.geofence.MosqueGeofenceManager
+import com.example.geofence.SilenceController
 import com.example.ui.theme.AppDarkColorScheme
 import com.example.ui.theme.AppLightColorScheme
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +51,72 @@ internal data class WidgetPrayerUiData(
     val countdown: String,
     val slots: List<WidgetPrayerSlot>,
     val isLocationLocked: Boolean,
+    val missingBackgroundLocation: Boolean,
     val lastQuranPage: Int
 )
+
+internal object WidgetStateKeys {
+    val IS_LOCATION_LOCKED = booleanPreferencesKey("widget_is_location_locked")
+    val MISSING_BG_LOCATION = booleanPreferencesKey("widget_missing_bg_location")
+    val LAST_QURAN_PAGE = intPreferencesKey("widget_last_quran_page")
+    val LOCATION_TEXT = stringPreferencesKey("widget_location_text")
+    val DATE_TEXT = stringPreferencesKey("widget_date_text")
+    val HIJRI_DATE = stringPreferencesKey("widget_hijri_date")
+    val NEXT_NAME = stringPreferencesKey("widget_next_name")
+    val NEXT_TIME = stringPreferencesKey("widget_next_time")
+    val COUNTDOWN = stringPreferencesKey("widget_countdown")
+    val SLOTS_PACKED = stringPreferencesKey("widget_slots_packed")
+    val STATE_UPDATED_AT = longPreferencesKey("widget_state_updated_at")
+}
+
+internal fun WidgetPrayerUiData.writeToPreferences(prefs: MutablePreferences) {
+    prefs[WidgetStateKeys.IS_LOCATION_LOCKED] = isLocationLocked
+    prefs[WidgetStateKeys.MISSING_BG_LOCATION] = missingBackgroundLocation
+    prefs[WidgetStateKeys.LAST_QURAN_PAGE] = lastQuranPage
+    prefs[WidgetStateKeys.LOCATION_TEXT] = locationText
+    prefs[WidgetStateKeys.DATE_TEXT] = dateText
+    prefs[WidgetStateKeys.HIJRI_DATE] = hijriDate
+    prefs[WidgetStateKeys.NEXT_NAME] = nextName
+    prefs[WidgetStateKeys.NEXT_TIME] = nextTime
+    prefs[WidgetStateKeys.COUNTDOWN] = countdown
+    prefs[WidgetStateKeys.SLOTS_PACKED] = slots.joinToString(";;") {
+        "${it.label}|${it.time}|${it.isNext}"
+    }
+    prefs[WidgetStateKeys.STATE_UPDATED_AT] = System.currentTimeMillis()
+}
+
+internal fun WidgetPrayerUiData.fromPreferences(prefs: Preferences): WidgetPrayerUiData {
+    val packedSlots = prefs[WidgetStateKeys.SLOTS_PACKED]
+    val decodedSlots = if (!packedSlots.isNullOrBlank()) {
+        packedSlots.split(";;").mapNotNull { entry ->
+            val parts = entry.split("|")
+            if (parts.size == 3) {
+                WidgetPrayerSlot(
+                    label = parts[0],
+                    time = parts[1],
+                    isNext = parts[2].toBooleanStrictOrNull() ?: false
+                )
+            } else {
+                null
+            }
+        }.takeIf { it.size == 6 } ?: slots
+    } else {
+        slots
+    }
+
+    return copy(
+        locationText = prefs[WidgetStateKeys.LOCATION_TEXT] ?: locationText,
+        dateText = prefs[WidgetStateKeys.DATE_TEXT] ?: dateText,
+        hijriDate = prefs[WidgetStateKeys.HIJRI_DATE] ?: hijriDate,
+        nextName = prefs[WidgetStateKeys.NEXT_NAME] ?: nextName,
+        nextTime = prefs[WidgetStateKeys.NEXT_TIME] ?: nextTime,
+        countdown = prefs[WidgetStateKeys.COUNTDOWN] ?: countdown,
+        slots = decodedSlots,
+        isLocationLocked = prefs[WidgetStateKeys.IS_LOCATION_LOCKED] ?: isLocationLocked,
+        missingBackgroundLocation = prefs[WidgetStateKeys.MISSING_BG_LOCATION] ?: missingBackgroundLocation,
+        lastQuranPage = prefs[WidgetStateKeys.LAST_QURAN_PAGE] ?: lastQuranPage
+    )
+}
 
 private val AppGlanceColorProviders = ColorProviders(
     light = AppLightColorScheme,
@@ -73,6 +145,9 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
         val prayerDao = AppDatabase.getInstance(context).prayerDao()
         val day = runCatching { prayerDao.getDay(todayStr) ?: prayerDao.getLatestDay() }.getOrNull()
         val isLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
+        val missingBgLocation = isLocked &&
+            !SilenceController.hasActiveExitGeofence(context) &&
+            !MosqueGeofenceManager.hasBackgroundLocationPermission(context)
         val lastPage = context.getSharedPreferences("quran_prefs", Context.MODE_PRIVATE)
             .getInt("last_read_page", 0)
             .coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranCatalog.TOTAL_PAGES)
@@ -95,6 +170,7 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
                     WidgetPrayerSlot("Yatsı", "--:--", false)
                 ),
                 isLocationLocked = isLocked,
+                missingBackgroundLocation = missingBgLocation,
                 lastQuranPage = lastPage
             )
         }
@@ -161,6 +237,7 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
             countdown = countdown,
             slots = slots,
             isLocationLocked = isLocked,
+            missingBackgroundLocation = missingBgLocation,
             lastQuranPage = lastPage
         )
     }
@@ -171,6 +248,35 @@ private fun toMinutesSafe(timeStr: String): Int {
         (parts[0].toInt() * 60) + parts[1].toInt()
     } catch (_: Exception) {
         0
+    }
+}
+
+internal fun scheduleActiveWidgetTickAlarms(
+    context: Context,
+    day: PrayerDayEntity?,
+    triggeredAction: String? = null
+) {
+    val appContext = context.applicationContext
+    val appWidgetManager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull()
+    val targets = listOf(
+        Triple(ComboPrayerWidgetProvider::class.java, 2101, ComboPrayerWidgetProvider.ACTION_WIDGET_TICK),
+        Triple(PrayerTimesWidgetProvider::class.java, 2201, PrayerTimesWidgetProvider.ACTION_WIDGET_TICK),
+        Triple(PrayerWidgetProvider::class.java, 2001, PrayerWidgetProvider.ACTION_WIDGET_TICK)
+    )
+
+    targets.forEach { (providerClass, requestCode, action) ->
+        val hasPlacedWidgets = runCatching {
+            appWidgetManager?.getAppWidgetIds(ComponentName(appContext, providerClass))?.isNotEmpty() == true
+        }.getOrDefault(false)
+        if (hasPlacedWidgets || triggeredAction == action) {
+            scheduleQuarterHourOrPrayerAlarm(
+                context = appContext,
+                receiverClass = providerClass,
+                requestCode = requestCode,
+                action = action,
+                day = day
+            )
+        }
     }
 }
 

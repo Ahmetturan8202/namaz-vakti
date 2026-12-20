@@ -31,6 +31,9 @@ object NotificationHelper {
     const val CHANNEL_ID_AGGRESSIVE = "channel_aggressive_alarm"
     const val TEST_NOTIFICATION_ID = 99999
     const val TEST_ALARM_REQUEST_CODE = 88888
+    private const val FG_CHANNEL_PREFS = "foreground_channel_prefs"
+    private const val KEY_ACTIVE_FG_CHANNEL_ID = "active_fg_channel_id"
+    private const val KEY_FG_CHANNEL_VERSION = "fg_channel_version"
 
     /**
      * Uygulama içine gömülü res/raw/ozel_bildirim_sesi.mp3 ses URI'sini döner.
@@ -250,23 +253,43 @@ object NotificationHelper {
         return channelId
     }
 
+    fun getForegroundChannelId(context: Context): String {
+        val prefs = context.getSharedPreferences(FG_CHANNEL_PREFS, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_ACTIVE_FG_CHANNEL_ID, CHANNEL_ID_FOREGROUND) ?: CHANNEL_ID_FOREGROUND
+    }
+
+    fun getForegroundChannelVersion(context: Context): Int {
+        val prefs = context.getSharedPreferences(FG_CHANNEL_PREFS, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_FG_CHANNEL_VERSION, 1)
+    }
+
     /**
-     * Foreground Service (Sabit bildirim) için kanalı günceller veya yeniden oluşturur.
+     * Foreground Service (Sabit bildirim) için kanalı oluşturur veya ses değişiminde aktif kanalı silmeden
+     * yeni sürümlü kanal ID'sine geçiş yapar.
      */
-    fun recreateForegroundNotificationChannel(context: Context, soundUri: Uri? = null) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    fun recreateForegroundNotificationChannel(context: Context, soundUri: Uri? = null): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ID_FOREGROUND
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return getForegroundChannelId(context)
 
-        try {
-            manager.deleteNotificationChannel(CHANNEL_ID_FOREGROUND)
-            Log.d(TAG, "Old foreground service channel deleted.")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to delete old foreground channel", e)
+        val prefs = context.getSharedPreferences(FG_CHANNEL_PREFS, Context.MODE_PRIVATE)
+        val currentId = getForegroundChannelId(context)
+        val currentVersion = getForegroundChannelVersion(context)
+        val existingCurrent = manager.getNotificationChannel(currentId)
+
+        val targetId: String
+        val targetVersion: Int
+        if (existingCurrent == null && soundUri == null) {
+            targetId = currentId
+            targetVersion = currentVersion
+        } else {
+            targetVersion = currentVersion + 1
+            targetId = "${CHANNEL_ID_FOREGROUND}_v$targetVersion"
         }
 
         val channel = NotificationChannel(
-            CHANNEL_ID_FOREGROUND,
+            targetId,
             "Sabit Namaz Vakti Bildirimi",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
@@ -284,7 +307,12 @@ object NotificationHelper {
         }
 
         manager.createNotificationChannel(channel)
-        Log.d(TAG, "Foreground notification channel created successfully.")
+        prefs.edit()
+            .putString(KEY_ACTIVE_FG_CHANNEL_ID, targetId)
+            .putInt(KEY_FG_CHANNEL_VERSION, targetVersion)
+            .apply()
+        Log.d(TAG, "Foreground notification channel ready: $targetId (v$targetVersion)")
+        return targetId
     }
 
     /**
@@ -311,36 +339,42 @@ object NotificationHelper {
             recreateStandardNotificationChannel(context, soundUri)
         }
 
-        val existingFgChannel = manager.getNotificationChannel(CHANNEL_ID_FOREGROUND)
+        val activeFgId = getForegroundChannelId(context)
+        val existingFgChannel = manager.getNotificationChannel(activeFgId)
         if (existingFgChannel == null) {
             recreateForegroundNotificationChannel(context)
         }
     }
 
     /**
-     * Kullanıcının Room DB'ye kaydettiği özel ses URI'sini çeker,
-     * belirtilen gecikme (varsayılan 3 saniye) kadar bekler ve ardından
-     * kullanıcı ana ekrana geçip bildirimin yukarıdan düşüşünü (Heads-up notification)
-     * izleyebilsin diye standart vakit bildirimini tetikler.
+     * Kullanıcının Room DB'ye kaydettiği özel ses URI'sini veya vakte özel kanal ID'sini kullanarak
+     * test bildirimini gönderir.
      */
     suspend fun triggerTestNotificationWithDelay(
         context: Context,
-        delayMillis: Long = 3000L
+        delayMillis: Long = 3000L,
+        prayerName: String = "İkindi",
+        mode: String? = null,
+        soundUri: Uri? = null,
+        channelId: String? = null
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        // 1. Room Database'den kullanıcının seçtiği özel ses dosyasının URI adresini çek
-        val soundUri = getSelectedSoundUriFromDb(context)
+        val effectiveChannelId = channelId ?: CHANNEL_ID_PRAYER_REMINDER
+        val effectiveSoundUri = if (channelId == null) {
+            val dbSoundUri = soundUri ?: getSelectedSoundUriFromDb(context)
+            recreateStandardNotificationChannel(context, dbSoundUri)
+            dbSoundUri
+        } else if (mode.equals("SOUND", ignoreCase = true) || mode == null) {
+            soundUri ?: getSelectedSoundUriFromDb(context)
+        } else {
+            null
+        }
 
-        // 2. Bildirim kanalını bu özel sesle güncelle / sıfırdan oluştur
-        recreateStandardNotificationChannel(context, soundUri)
-
-        // 3. Kullanıcının ana ekrana dönüp bildirimin gelişini izleyebilmesi için 3 saniyelik gecikme
         if (delayMillis > 0) {
             delay(delayMillis)
         }
 
-        // 4. Standart vakit bildirimini (Push Notification) ve Tam Ekran Pop-up (Full-Screen Intent) hazırla
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -353,7 +387,7 @@ object NotificationHelper {
 
         val popupIntent = Intent(context, com.example.alarm.PrayerPopupActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(AlarmScheduler.EXTRA_PRAYER_NAME, "İkindi")
+            putExtra(AlarmScheduler.EXTRA_PRAYER_NAME, prayerName)
             putExtra(AlarmScheduler.EXTRA_PRAYER_TIME, "16:45")
             putExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, 15)
             putExtra("extra_sound_handled_by_channel", true)
@@ -376,25 +410,40 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID_PRAYER_REMINDER)
+        val normalizedMode = mode?.trim()?.uppercase(Locale.US)
+        val builder = NotificationCompat.Builder(context, effectiveChannelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("İkindi Vakti Yaklaşıyor")
-            .setContentText("İkindi namazına 15 dakika kaldı (16:45).")
+            .setContentTitle("$prayerName Vakti Yaklaşıyor")
+            .setContentText("$prayerName namazına 15 dakika kaldı (Test).")
             .setStyle(NotificationCompat.BigTextStyle()
-                .bigText("İkindi namazına 15 dakika kaldı (16:45). Seçtiğiniz özel ses, titreşim ve tam ekran pop-up başarıyla test edildi."))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+                .bigText("$prayerName namazına 15 dakika kaldı (Test). Vakit bildirim kanalı başarıyla test edildi."))
+            .setPriority(
+                when (normalizedMode) {
+                    "SILENT" -> NotificationCompat.PRIORITY_LOW
+                    "VIBRATE" -> NotificationCompat.PRIORITY_DEFAULT
+                    else -> NotificationCompat.PRIORITY_MAX
+                }
+            )
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
-            .setSound(soundUri)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setFullScreenIntent(fullScreenPendingIntent, normalizedMode != "SILENT")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tamam", dismissPendingIntent)
-            .build()
 
-        manager.notify(TEST_NOTIFICATION_ID, notification)
+        when (normalizedMode) {
+            "SILENT" -> builder.setSilent(true)
+            "VIBRATE" -> builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            else -> {
+                builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+                if (effectiveSoundUri != null) {
+                    builder.setSound(effectiveSoundUri)
+                }
+            }
+        }
 
-        Log.d(TAG, "Test notification dispatched with sound URI: $soundUri")
+        manager.notify(TEST_NOTIFICATION_ID, builder.build())
+
+        Log.d(TAG, "Test notification dispatched on channel=$effectiveChannelId sound=$effectiveSoundUri")
     }
 
     /**

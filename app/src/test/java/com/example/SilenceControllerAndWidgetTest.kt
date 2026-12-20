@@ -1,5 +1,7 @@
 package com.example
 
+import android.Manifest
+import android.app.Application
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -55,9 +57,11 @@ class SilenceControllerAndWidgetTest {
 
         assertTrue(result.silenced)
         assertTrue(result.usedVibrateFallbackDueToMissingDnd)
+        assertTrue(result.missingBackgroundLocationPermission)
         assertEquals(AudioManager.RINGER_MODE_VIBRATE, audioManager.ringerMode)
         assertTrue(SilenceController.isSilencedOrLocked(context))
-        assertTrue(SilenceController.isLocationPending(context))
+        assertFalse(SilenceController.isLocationPending(context))
+        assertFalse(SilenceController.hasActiveExitGeofence(context))
 
         val dndPrompt = shadowNm.getNotification(SilenceController.NOTIFICATION_ID_DND_PERMISSION)
         assertNotNull("Expected DND permission prompt notification", dndPrompt)
@@ -67,9 +71,54 @@ class SilenceControllerAndWidgetTest {
             shadowPi.savedIntent.action
         )
 
+        val bgPrompt = shadowNm.getNotification(SilenceController.NOTIFICATION_ID_BG_LOCATION_PERMISSION)
+        assertNotNull("Expected background location prompt notification", bgPrompt)
+
         val statusNotification = shadowNm.getNotification(SilenceController.NOTIFICATION_ID_STATUS)
         assertNotNull("Expected status notification on Sessiz mod channel", statusNotification)
         assertEquals(SilenceController.CHANNEL_ID_SILENT_MODE, statusNotification.channelId)
+    }
+
+    @Test
+    fun silenceWithFineOnlyWithoutBackgroundPermission_doesNotClaimAutoUnmuteAndClearsPending() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        shadowNm.setNotificationPolicyAccessGranted(true)
+        audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
+
+        val result = SilenceController.silence(context)
+
+        assertTrue(result.silenced)
+        assertTrue(result.missingBackgroundLocationPermission)
+        assertFalse(result.locationLocked)
+        assertFalse(result.locationPending)
+        assertFalse(SilenceController.isLocationPending(context))
+        assertFalse(SilenceController.hasActiveExitGeofence(context))
+        assertFalse(
+            "Message must not claim auto-unmute on exit when background location is missing",
+            result.message.contains("uzaklaşınca ses açılacak", ignoreCase = true)
+        )
+        assertNotNull(shadowNm.getNotification(SilenceController.NOTIFICATION_ID_BG_LOCATION_PERMISSION))
+    }
+
+    @Test
+    fun silenceWithFineAndBackgroundPermissions_marksLocationPendingUntilGeofenceCompletes() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        )
+        val shadowNm = Shadows.shadowOf(notificationManager)
+        shadowNm.setNotificationPolicyAccessGranted(true)
+        audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
+
+        val result = SilenceController.silence(context)
+
+        assertTrue(result.silenced)
+        assertFalse(result.missingBackgroundLocationPermission)
+        assertTrue(result.locationPending)
+        assertTrue(SilenceController.isLocationPending(context))
     }
 
     @Test

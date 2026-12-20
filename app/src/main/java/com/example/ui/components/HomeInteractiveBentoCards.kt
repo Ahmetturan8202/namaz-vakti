@@ -13,6 +13,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,6 +76,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +101,7 @@ import com.example.ui.theme.LiquidGlassSheetHeader
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MorphPolygonShape
 import com.example.ui.theme.TabularNumberSmall
+import com.example.ui.theme.expressivePressScale
 import com.example.ui.theme.performExpressiveConfirm
 import com.example.ui.theme.performExpressiveTick
 import com.example.ui.theme.rememberMorph
@@ -838,27 +846,13 @@ fun ReligiousDaysBentoTile(
         if (nextDay == null) "" else formatReligiousCountdownBig(nextDay, nowDateTime, maghribTime)
     }
 
-    val containerBg = if (isSpecialToday) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
+    val palette = remember(nextDay?.category) {
+        categoryPaletteFor(nextDay?.category ?: ReligiousCategory.MUBARAK_MONTH)
     }
-    val borderColor = if (isSpecialToday) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
+    val cardShape = RoundedCornerShape(AppDimens.CardRadius)
+    val interactionSource = remember { MutableInteractionSource() }
 
-    BentoCardShell(
-        onClick = onOpenReligiousDays,
-        containerColor = containerBg,
-        borderColor = borderColor,
-        borderWidth = if (isSpecialToday) 1.5.dp else 1.dp,
-        contentDescriptionText = if (nextDay != null) {
-            "Dini günler: ${nextDay.name}, $countdownLabel. ${specialGreeting ?: ""}"
-        } else {
-            "Dini günler ve Hicri takvim"
-        },
+    Box(
         modifier = modifier
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
@@ -867,88 +861,116 @@ fun ReligiousDaysBentoTile(
                     bounds.bottom > 0f &&
                     (view.height == 0 || bounds.top < view.height.toFloat())
             }
-            .testTag("home_bento_religious")
-    ) {
-        BentoCardHeaderRow(
-            icon = Icons.Outlined.CalendarMonth,
-            title = "Dini Günler",
-            iconTint = if (isSpecialToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-            iconContainerColor = if (isSpecialToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-            titleColor = if (isSpecialToday) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            trailing = {
-                if (nextDay != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSpecialToday) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        }
-                    ) {
-                        Text(
-                            text = if (isSpecialToday) "Mübarek" else nextDay.hijriDate.substringBefore(" "),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isSpecialToday) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+            .expressivePressScale(interactionSource, pressedScale = 0.96f)
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(palette.gradientStart, palette.gradientEnd)
+                )
+            )
+            .border(
+                width = if (isSpecialToday) 1.5.dp else 1.dp,
+                color = palette.accentColor.copy(alpha = if (isSpecialToday) 0.72f else 0.34f),
+                shape = cardShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = {
+                    view.performExpressiveTick()
+                    onOpenReligiousDays()
+                }
+            )
+            .semantics {
+                contentDescription = if (nextDay != null) {
+                    "Dini günler: ${nextDay.name}, $countdownLabel. ${specialGreeting ?: ""}"
+                } else {
+                    "Dini günler ve Hicri takvim"
                 }
             }
+            .testTag("home_bento_religious")
+    ) {
+        ReligiousHeroArtwork(
+            tintColor = palette.accentColor,
+            alpha = 0.13f,
+            modifier = Modifier.matchParentSize()
         )
 
-        if (nextDay == null) {
-            Text(
-                text = "Yaklaşan dini gün bulunamadı",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppDimens.SpaceMD),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+        ) {
+            BentoCardHeaderRow(
+                icon = palette.icon,
+                title = "Dini Günler",
+                iconTint = palette.accentColor,
+                iconContainerColor = palette.heroPillContainer,
+                titleColor = palette.onHeroSecondary,
+                trailing = {
+                    if (nextDay != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.heroPillContainer,
+                            border = BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = if (isSpecialToday) "Mübarek" else palette.shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = palette.accentColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
             )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = countdownLabel,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = if (isSpecialToday) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
 
+            if (nextDay == null) {
                 Text(
-                    text = specialGreeting ?: nextDay.name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isSpecialToday) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "Yaklaşan dini gün bulunamadı",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onHeroSecondary
                 )
-
-                if (followingDay != null) {
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = "Sonraki: ${followingDay.name}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isSpecialToday) {
-                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        text = countdownLabel,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = palette.onHeroPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    Text(
+                        text = specialGreeting ?: nextDay.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = palette.accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (followingDay != null) {
+                        Text(
+                            text = "Sonraki: ${followingDay.name}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = palette.onHeroSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

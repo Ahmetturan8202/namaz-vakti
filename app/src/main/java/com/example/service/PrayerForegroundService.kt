@@ -1,15 +1,16 @@
 package com.example.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
@@ -19,11 +20,19 @@ import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.notification.NotificationHelper
-import android.media.AudioAttributes
-import android.net.Uri
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class PrayerForegroundService : Service() {
 
@@ -37,7 +46,12 @@ class PrayerForegroundService : Service() {
 
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
+    private var updateJob: Job? = null
     private var isRunning = false
+    @Volatile
+    private var latestPrayerDay: PrayerDayEntity? = null
+    @Volatile
+    private var latestTomorrowDay: PrayerDayEntity? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,6 +70,7 @@ class PrayerForegroundService : Service() {
             } catch (_: Exception) {
             }
             isRunning = false
+            updateJob?.cancel()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -72,6 +87,15 @@ class PrayerForegroundService : Service() {
                 }
                 stopSelf()
                 return START_NOT_STICKY
+            } else {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val currentDay = latestPrayerDay
+                val updated = if (currentDay != null) {
+                    buildNotification(currentDay, calculateNextPrayerTarget(currentDay, latestTomorrowDay))
+                } else {
+                    buildInitialNotification()
+                }
+                manager?.notify(NOTIFICATION_ID, updated)
             }
             return START_STICKY
         }
@@ -81,7 +105,7 @@ class PrayerForegroundService : Service() {
                 || promoteToForegroundSafely(buildSafeFallbackNotification())
             if (promoted) {
                 isRunning = true
-                startPeriodicUpdate()
+                startReactiveUpdates()
             } else {
                 Log.w("PrayerForegroundService", "Unable to promote service to foreground; stopping safely")
                 isRunning = false
@@ -119,7 +143,7 @@ class PrayerForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setColor(0xFFE8B24A.toInt())
             .setContentTitle("Namaz Vakitleri")
@@ -133,30 +157,55 @@ class PrayerForegroundService : Service() {
             .build()
     }
 
-    private fun startPeriodicUpdate() {
-        serviceScope.launch {
+    private fun startReactiveUpdates() {
+        updateJob?.cancel()
+        updateJob = serviceScope.launch {
             val db = AppDatabase.getInstance(applicationContext)
-            var cachedDate = ""
-            var cachedPrayerDay: PrayerDayEntity? = null
-
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@launch
+            val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
             while (isActive) {
                 try {
-                    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                    if (todayStr != cachedDate || cachedPrayerDay == null) {
-                        cachedDate = todayStr
-                        cachedPrayerDay = db.prayerDao().getDay(todayStr)
+                    val nowCal = Calendar.getInstance()
+                    val todayStr = dateFmt.format(nowCal.time)
+                    val tomorrowCal = (nowCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, 1)
                     }
+                    val tomorrowStr = dateFmt.format(tomorrowCal.time)
 
-                    if (cachedPrayerDay != null) {
-                        val notification = buildNotification(cachedPrayerDay)
-                        manager.notify(NOTIFICATION_ID, notification)
+                    val midnightCal = (tomorrowCal.clone() as Calendar).apply {
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 250)
+                    }
+                    val msUntilMidnight = (midnightCal.timeInMillis - System.currentTimeMillis())
+                        .coerceAtLeast(1_000L)
+
+                    withTimeoutOrNull(msUntilMidnight) {
+                        combine(
+                            db.prayerDao().getDayFlow(todayStr),
+                            db.prayerDao().getDayFlow(tomorrowStr)
+                        ) { todayDay, tomorrowDay -> todayDay to tomorrowDay }
+                            .collectLatest { (todayDay, tomorrowDay) ->
+                                val effectiveDay = todayDay ?: db.prayerDao().getLatestDay() ?: return@collectLatest
+                                latestPrayerDay = effectiveDay
+                                latestTomorrowDay = tomorrowDay
+                                while (isActive) {
+                                    val target = calculateNextPrayerTarget(effectiveDay, tomorrowDay)
+                                    val notification = buildNotification(effectiveDay, target)
+                                    manager.notify(NOTIFICATION_ID, notification)
+                                    val waitMs = (target.targetEpochMillis - System.currentTimeMillis() + 250L)
+                                        .coerceAtLeast(1_000L)
+                                    delay(waitMs)
+                                }
+                            }
                     }
                 } catch (e: Exception) {
-                    // Ignore transient errors
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.w("PrayerForegroundService", "Transient notification update failure", e)
+                    delay(5_000L)
                 }
-                delay(1000L) // Real-time 1-second countdown update
             }
         }
     }
@@ -172,7 +221,7 @@ class PrayerForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setColor(0xFFE8B24A.toInt())
             .setContentTitle("Namaz Vakitleri")
@@ -187,7 +236,8 @@ class PrayerForegroundService : Service() {
         try {
             val collapsedViews = RemoteViews(packageName, R.layout.notification_prayer_collapsed).apply {
                 setTextViewText(R.id.notif_collapsed_next_name, "VAKİTLER")
-                setTextViewText(R.id.notif_collapsed_countdown, "Yükleniyor...")
+                setChronometer(R.id.notif_collapsed_countdown, SystemClock.elapsedRealtime(), null, false)
+                setTextViewText(R.id.notif_collapsed_countdown, "--:--")
             }
             builder.setCustomContentView(collapsedViews)
         } catch (e: Exception) {
@@ -197,11 +247,9 @@ class PrayerForegroundService : Service() {
         return builder.build()
     }
 
-    private fun buildNotification(prayerDay: PrayerDayEntity): Notification {
-        val nextPrayerInfo = calculateNextPrayerWithSeconds(prayerDay)
-        val nextName = nextPrayerInfo.name
-        val countdownHms = nextPrayerInfo.hmsCountdown // e.g. "02:25:13"
-        val headerText = "Sıradaki: ${nextName.uppercase()} • $countdownHms"
+    private fun buildNotification(prayerDay: PrayerDayEntity, nextTarget: NextPrayerTarget): Notification {
+        val nextName = nextTarget.name
+        val headerText = "Sıradaki: ${nextName.uppercase()} • ${nextTarget.timeText}"
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -223,12 +271,18 @@ class PrayerForegroundService : Service() {
 
         val plainSummary = "$headerText | İmsak ${prayerDay.fajr} • Güneş ${prayerDay.sunrise} • Öğle ${prayerDay.dhuhr} • İkindi ${prayerDay.asr} • Akşam ${prayerDay.maghrib} • Yatsı ${prayerDay.isha}"
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val remainingMs = (nextTarget.targetEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        val chronometerBase = SystemClock.elapsedRealtime() + remainingMs
+
+        val builder = NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
             .setSmallIcon(R.drawable.ic_stat_prayer)
             .setColor(0xFFE8B24A.toInt())
             .setContentTitle(headerText)
             .setContentText(plainSummary)
-            .setShowWhen(false)
+            .setShowWhen(true)
+            .setWhen(nextTarget.targetEpochMillis)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -236,19 +290,18 @@ class PrayerForegroundService : Service() {
             .setContentIntent(pendingIntent)
 
         try {
-            // 1. Collapsed View (Dar Görünüm - Yalnızca Odak Noktası: Sıradaki Vakit ve Geri Sayım)
             val collapsedView = RemoteViews(packageName, R.layout.notification_prayer_collapsed).apply {
                 setTextViewText(R.id.notif_collapsed_next_name, nextName.uppercase())
-                setTextViewText(R.id.notif_collapsed_countdown, countdownHms)
+                setChronometer(R.id.notif_collapsed_countdown, chronometerBase, null, true)
+                setChronometerCountDown(R.id.notif_collapsed_countdown, true)
             }
 
-            // 2. Expanded View (Genişletilmiş İki Katmanlı Görünüm: Üstte Odak + Altta 6 Vakit Eşit Dağılım)
             val expandedView = RemoteViews(packageName, R.layout.notification_prayer_expanded).apply {
                 setTextViewText(R.id.notif_expanded_next_name, nextName.uppercase())
                 setTextViewText(R.id.notif_expanded_location, locationText)
-                setTextViewText(R.id.notif_expanded_countdown, countdownHms)
+                setChronometer(R.id.notif_expanded_countdown, chronometerBase, null, true)
+                setChronometerCountDown(R.id.notif_expanded_countdown, true)
 
-                // Vakit Saatleri
                 setTextViewText(R.id.notif_time_fajr, prayerDay.fajr)
                 setTextViewText(R.id.notif_time_sunrise, prayerDay.sunrise)
                 setTextViewText(R.id.notif_time_dhuhr, prayerDay.dhuhr)
@@ -256,7 +309,6 @@ class PrayerForegroundService : Service() {
                 setTextViewText(R.id.notif_time_maghrib, prayerDay.maghrib)
                 setTextViewText(R.id.notif_time_isha, prayerDay.isha)
 
-                // Aktif vakit turuncu vurgusu & diğer 5 vakit hafif saydam (soluk gri/beyaz)
                 highlightExpandedPrayer(this, nextName)
             }
 
@@ -272,149 +324,114 @@ class PrayerForegroundService : Service() {
     private fun highlightExpandedPrayer(views: RemoteViews, nextName: String) {
         val activeBg = R.drawable.widget_glass_slot_active
         val normalBg = R.drawable.widget_glass_slot_normal
-        val activeColor = 0xFFE8B24A.toInt()           // Tema Altın/Amber
-        val inactiveLabelColor = 0xB3AEB8C8.toInt()     // Soluk nötr etiket
-        val inactiveValColor = 0xCCF1F5F9.toInt()       // Soluk yüksek kontrast saat
+        val activeColor = 0xFFE8B24A.toInt()
+        val inactiveLabelColor = 0xB3AEB8C8.toInt()
+        val inactiveValColor = 0xCCF1F5F9.toInt()
 
-        // 1. İmsak
         val isFajr = nextName == "İmsak"
         views.setInt(R.id.notif_slot_fajr, "setBackgroundResource", if (isFajr) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_fajr, if (isFajr) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_fajr, if (isFajr) activeColor else inactiveValColor)
 
-        // 2. Güneş
         val isSunrise = nextName == "Güneş"
         views.setInt(R.id.notif_slot_sunrise, "setBackgroundResource", if (isSunrise) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_sunrise, if (isSunrise) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_sunrise, if (isSunrise) activeColor else inactiveValColor)
 
-        // 3. Öğle
         val isDhuhr = nextName == "Öğle"
         views.setInt(R.id.notif_slot_dhuhr, "setBackgroundResource", if (isDhuhr) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_dhuhr, if (isDhuhr) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_dhuhr, if (isDhuhr) activeColor else inactiveValColor)
 
-        // 4. İkindi
         val isAsr = nextName == "İkindi"
         views.setInt(R.id.notif_slot_asr, "setBackgroundResource", if (isAsr) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_asr, if (isAsr) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_asr, if (isAsr) activeColor else inactiveValColor)
 
-        // 5. Akşam
         val isMaghrib = nextName == "Akşam"
         views.setInt(R.id.notif_slot_maghrib, "setBackgroundResource", if (isMaghrib) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_maghrib, if (isMaghrib) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_maghrib, if (isMaghrib) activeColor else inactiveValColor)
 
-        // 6. Yatsı
         val isIsha = nextName == "Yatsı"
         views.setInt(R.id.notif_slot_isha, "setBackgroundResource", if (isIsha) activeBg else normalBg)
         views.setTextColor(R.id.notif_label_isha, if (isIsha) activeColor else inactiveLabelColor)
         views.setTextColor(R.id.notif_time_isha, if (isIsha) activeColor else inactiveValColor)
     }
 
-    private data class NextPrayerResult(
+    private data class NextPrayerTarget(
         val name: String,
-        val hmsCountdown: String
+        val timeText: String,
+        val targetEpochMillis: Long
     )
 
-    private fun calculateNextPrayerWithSeconds(day: PrayerDayEntity): NextPrayerResult {
-        val now = Calendar.getInstance()
-        val currentSecondsToday = now.get(Calendar.HOUR_OF_DAY) * 3600 +
-                now.get(Calendar.MINUTE) * 60 +
-                now.get(Calendar.SECOND)
-
+    private fun calculateNextPrayerTarget(
+        day: PrayerDayEntity,
+        tomorrowDay: PrayerDayEntity?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): NextPrayerTarget {
         val prayers = listOf(
-            "İmsak" to toSeconds(day.fajr),
-            "Güneş" to toSeconds(day.sunrise),
-            "Öğle" to toSeconds(day.dhuhr),
-            "İkindi" to toSeconds(day.asr),
-            "Akşam" to toSeconds(day.maghrib),
-            "Yatsı" to toSeconds(day.isha)
+            "İmsak" to day.fajr,
+            "Güneş" to day.sunrise,
+            "Öğle" to day.dhuhr,
+            "İkindi" to day.asr,
+            "Akşam" to day.maghrib,
+            "Yatsı" to day.isha
         )
 
-        for ((name, targetSec) in prayers) {
-            if (targetSec > currentSecondsToday) {
-                val diffSec = targetSec - currentSecondsToday
-                return NextPrayerResult(name, formatHms(diffSec))
+        for ((name, timeStr) in prayers) {
+            val targetMillis = resolveTodayEpochMillis(nowMillis, timeStr, dayOffset = 0)
+            if (targetMillis > nowMillis) {
+                return NextPrayerTarget(name, timeStr, targetMillis)
             }
         }
 
-        // After Isha, next is tomorrow's Fajr
-        val diffSec = (86400 - currentSecondsToday) + toSeconds(day.fajr)
-        return NextPrayerResult("İmsak", formatHms(diffSec))
+        val tomorrowFajr = tomorrowDay?.fajr ?: day.fajr
+        val tomorrowMillis = resolveTodayEpochMillis(nowMillis, tomorrowFajr, dayOffset = 1)
+        return NextPrayerTarget("İmsak", tomorrowFajr, tomorrowMillis)
     }
 
-    private fun formatHms(totalSeconds: Int): String {
-        val h = totalSeconds / 3600
-        val m = (totalSeconds % 3600) / 60
-        val s = totalSeconds % 60
-        return String.format(Locale.getDefault(), "%02d:%02d:%02d", h, m, s)
+    private fun resolveTodayEpochMillis(nowMillis: Long, timeStr: String, dayOffset: Int): Long {
+        val (hour, minute) = parseHourMinute(timeStr)
+        return Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            if (dayOffset != 0) add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
     }
 
-    private fun toSeconds(timeStr: String): Int {
+    private fun parseHourMinute(timeStr: String): Pair<Int, Int> {
         return try {
             val parts = timeStr.trim().split(":")
-            parts[0].toInt() * 3600 + parts[1].toInt() * 60
-        } catch (e: Exception) {
-            0
+            parts[0].toInt() to parts[1].toInt()
+        } catch (_: Exception) {
+            0 to 0
         }
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Sabit Namaz Vakti Bildirimi",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Üst çubukta sabit kalan namaz vakti ve saniyeli geri sayım bildirimi"
-                    setShowBadge(false)
-                    setSound(null, null)
-                }
-                manager.createNotificationChannel(channel)
+            val activeId = NotificationHelper.getForegroundChannelId(this)
+            if (manager.getNotificationChannel(activeId) == null) {
+                NotificationHelper.recreateForegroundNotificationChannel(this, null)
             }
         }
     }
 
     /**
-     * Android'de kanal sesi sonradan değiştirilemediği için kanalı silip yeni ses URI'si ile baştan oluşturur.
+     * Aktif foreground kanalını silmeden yeni sürümlü kanala geçiş yapar.
      */
     fun updateNotificationChannelSound(soundUri: Uri?) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            try {
-                // Mevcut bildirim kanalını sil
-                manager.deleteNotificationChannel(CHANNEL_ID)
-            } catch (e: Exception) {
-                // Ignore channel deletion errors
-            }
-
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Sabit Namaz Vakti Bildirimi",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Üst çubukta sabit kalan namaz vakti ve saniyeli geri sayım bildirimi"
-                setShowBadge(false)
-                if (soundUri != null) {
-                    val audioAttributes = AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .build()
-                    setSound(soundUri, audioAttributes)
-                } else {
-                    setSound(null, null)
-                }
-            }
-            manager.createNotificationChannel(channel)
-        }
+        NotificationHelper.recreateForegroundNotificationChannel(this, soundUri)
     }
 
     override fun onDestroy() {
         isRunning = false
+        updateJob?.cancel()
         serviceJob.cancel()
         super.onDestroy()
     }

@@ -32,8 +32,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        UpdateNotifier.extractUpdateFromIntent(intent)?.let { info ->
-            UpdateInstaller.startDownloadAndInstall(this, info)
+        if (savedInstanceState == null) {
+            UpdateNotifier.consumeUpdateFromIntent(intent)?.let { info ->
+                UpdateInstaller.startDownloadAndInstall(this, info)
+            }
         }
 
         setContent {
@@ -46,7 +48,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        UpdateNotifier.extractUpdateFromIntent(intent)?.let { info ->
+        UpdateNotifier.consumeUpdateFromIntent(intent)?.let { info ->
             UpdateInstaller.startDownloadAndInstall(this, info)
         }
     }

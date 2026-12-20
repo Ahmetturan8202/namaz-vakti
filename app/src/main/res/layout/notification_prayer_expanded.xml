@@ -87,7 +87,7 @@
                 android:contentDescription="Saat"
                 android:src="@drawable/ic_widget_clock" />
 
-            <TextView
+            <Chronometer
                 android:id="@+id/notif_expanded_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

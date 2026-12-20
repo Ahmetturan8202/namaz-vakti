@@ -40,8 +40,12 @@ class AlarmReceiver : BroadcastReceiver() {
         val prayerTime = intent.getStringExtra(AlarmScheduler.EXTRA_PRAYER_TIME) ?: ""
         val offsetMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_OFFSET_MINUTES, 0)
         val isAggressive = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_AGGRESSIVE, false)
+        val triggeredRequestCode = intent.getIntExtra(
+            AlarmScheduler.EXTRA_REQUEST_CODE,
+            AlarmScheduler.resolveRequestCode(prayerName, offsetMinutes, isAggressive)
+        )
 
-        Log.d("AlarmReceiver", "Received alarm: $prayerName, offset: $offsetMinutes, aggressive: $isAggressive")
+        Log.d("AlarmReceiver", "Received alarm: $prayerName, offset: $offsetMinutes, aggressive: $isAggressive, code: $triggeredRequestCode")
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -103,23 +107,30 @@ class AlarmReceiver : BroadcastReceiver() {
                     showStandardPrayerNotification(context, prayerName, prayerTime, offsetMinutes, soundUri, prayerMode, channelId)
                 }
 
-                // Reschedule alarms for upcoming days in background (skip if this is a test alarm)
+                // Reschedule ONLY the triggered alarm for upcoming days in background (skip if this is a test alarm)
                 val isTest = prayerName.contains("Test", ignoreCase = true)
-                if (!isTest) {
+                if (!isTest && triggeredRequestCode >= 0) {
                     val db = AppDatabase.getInstance(context)
                     val settings = db.alarmSettingsDao().getSettings()
-                    val today = db.prayerDao().getDay(
-                        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                            .format(java.util.Calendar.getInstance().time)
-                    )
-                    if (today != null && settings != null) {
-                        AlarmScheduler.scheduleAllAlarms(context, today, settings)
+                    val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                        .format(java.util.Calendar.getInstance().time)
+                    val allDays = db.prayerDao().getAllDays()
+                    val daysMap = allDays.associateBy { it.date }
+                    val anchorDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
+                    if (anchorDay != null && settings != null) {
+                        AlarmScheduler.rescheduleTriggeredAlarm(
+                            context = context,
+                            requestCode = triggeredRequestCode,
+                            todayEntity = anchorDay,
+                            settings = settings,
+                            daysMap = daysMap
+                        )
                     }
                 }
             } catch (e: Exception) {
                 Log.e("AlarmReceiver", "Error processing alarm broadcast", e)
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }

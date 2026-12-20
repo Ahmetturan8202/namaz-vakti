@@ -19,6 +19,7 @@ object UpdateNotifier {
     private const val TAG = "UpdateNotifier"
     const val CHANNEL_ID_UPDATES = "channel_app_updates"
     const val UPDATE_NOTIFICATION_ID = 7001
+    const val INSTALL_CONFIRM_NOTIFICATION_ID = 7002
 
     const val ACTION_START_IN_APP_UPDATE = "com.example.ACTION_START_IN_APP_UPDATE"
 
@@ -86,6 +87,42 @@ object UpdateNotifier {
         }
     }
 
+    fun showInstallConfirmationNotification(context: Context, confirmIntent: Intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        ensureChannelCreated(context)
+        val launchIntent = Intent(confirmIntent).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            INSTALL_CONFIRM_NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setContentTitle("Güncelleme onayı bekleniyor")
+            .setContentText("Güncellemeyi kurmak için dokunun")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(INSTALL_CONFIRM_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed showing install confirmation notification", e)
+        }
+    }
+
     fun extractUpdateFromIntent(intent: Intent?): UpdateManifestInfo? {
         if (intent?.action != ACTION_START_IN_APP_UPDATE) return null
         val versionCode = intent.getIntExtra(UpdateInstaller.EXTRA_VERSION_CODE, -1)
@@ -99,5 +136,16 @@ object UpdateNotifier {
             sha256 = intent.getStringExtra(UpdateInstaller.EXTRA_SHA256).orEmpty(),
             notes = intent.getStringExtra(UpdateInstaller.EXTRA_NOTES).orEmpty()
         )
+    }
+
+    fun consumeUpdateFromIntent(intent: Intent?): UpdateManifestInfo? {
+        val info = extractUpdateFromIntent(intent) ?: return null
+        intent?.action = null
+        intent?.removeExtra(UpdateInstaller.EXTRA_VERSION_CODE)
+        intent?.removeExtra(UpdateInstaller.EXTRA_VERSION_NAME)
+        intent?.removeExtra(UpdateInstaller.EXTRA_APK_URL)
+        intent?.removeExtra(UpdateInstaller.EXTRA_SHA256)
+        intent?.removeExtra(UpdateInstaller.EXTRA_NOTES)
+        return info
     }
 }

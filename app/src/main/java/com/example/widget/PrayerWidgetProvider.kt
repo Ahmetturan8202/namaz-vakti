@@ -8,6 +8,18 @@ class PrayerWidgetProvider : GlanceAppWidgetReceiver() {
 
     override val glanceAppWidget: GlanceAppWidget = PrayerLegacyGlanceWidget()
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        scheduleQuarterHourOrPrayerAlarm(
+            context = context,
+            receiverClass = WidgetTickReceiver::class.java,
+            requestCode = 2001,
+            action = ACTION_WIDGET_TICK,
+            day = null
+        )
+        WidgetUpdateHelper.updateAll(context)
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         cancelWidgetTickAlarm(

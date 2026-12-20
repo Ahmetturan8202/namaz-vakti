@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.data.local.FeatureTourCatalog
 import com.example.data.local.HomeCardId
 import com.example.data.local.HomeCardsConfig
 import com.example.data.local.QuranDailyProgress
@@ -250,7 +251,9 @@ fun HomeTopHeader(
                     view.performExpressiveTick()
                     showOverflowMenu = true
                 },
-                modifier = Modifier.testTag("home_more_menu_button")
+                modifier = Modifier
+                    .coachMarkTarget(FeatureTourCatalog.ANCHOR_MORE_MENU)
+                    .testTag("home_more_menu_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
@@ -662,7 +665,7 @@ private fun RenderHomeCard(
         HomeCardId.PRAYER_TRACKING -> PrayerTrackingBentoTile(
             today = today,
             isLoadingTimes = isLoading,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_PRAYER_TRACKING)
         )
 
         HomeCardId.QURAN -> QuranBentoTile(
@@ -675,29 +678,29 @@ private fun RenderHomeCard(
         HomeCardId.RELIGIOUS_DAYS -> ReligiousDaysBentoTile(
             today = today,
             onOpenReligiousDays = onOpenReligiousDays,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_RELIGIOUS_DAYS_CARD)
         )
 
         HomeCardId.QIBLA -> QiblaBentoTile(
             today = today,
             onOpenQiblaTab = onOpenQiblaTab,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_QIBLA_CARD)
         )
 
         HomeCardId.ZIKIR -> ZikirBentoTile(
             zikirmatikViewModel = zikirmatikViewModel,
             onOpenZikirTab = onOpenZikirTab,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_ZIKIR_CARD)
         )
 
         HomeCardId.DAILY_VERSE -> DailyVerseBentoTile(
             onOpenKuranAtPage = onOpenKuranAtPage,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_DAILY_VERSE)
         )
 
         HomeCardId.MOSQUE_MODE -> QuickSilenceShortcutCard(
             onOpenMosqueTab = onOpenMosqueTab,
-            modifier = modifier
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_MOSQUE_CARD)
         )
     }
 }
@@ -711,15 +714,19 @@ fun QuickSilenceShortcutCard(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var isTempLocked by remember { mutableStateOf(SilenceController.isSilencedOrLocked(context)) }
+    var hasActiveExitGeofence by remember { mutableStateOf(SilenceController.hasActiveExitGeofence(context)) }
     var isProcessing by remember { mutableStateOf(false) }
     var showDndDialog by remember { mutableStateOf(false) }
+    var showBgLocationDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         isTempLocked = SilenceController.isSilencedOrLocked(context)
+        hasActiveExitGeofence = SilenceController.hasActiveExitGeofence(context)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         isTempLocked = SilenceController.isSilencedOrLocked(context)
+        hasActiveExitGeofence = SilenceController.hasActiveExitGeofence(context)
     }
 
     if (showDndDialog) {
@@ -749,6 +756,46 @@ fun QuickSilenceShortcutCard(
             dismissButton = {
                 TextButton(onClick = { showDndDialog = false }) {
                     Text("Tamam")
+                }
+            }
+        )
+    }
+
+    if (showBgLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showBgLocationDialog = false },
+            title = { Text("Arka Plan Konum İzni Gerekli") },
+            text = {
+                Text(
+                    "Telefon sessize alındı. Konumdan ayrıldığınızda sesin otomatik açılabilmesi için Konum iznini 'Her zaman izin ver' olarak ayarlayın."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBgLocationDialog = false
+                        onOpenMosqueTab()
+                    }
+                ) {
+                    Text("Cami Modunu Aç")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showBgLocationDialog = false
+                        runCatching {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null)
+                            ).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                ) {
+                    Text("Ayarlar")
                 }
             }
         )
@@ -827,7 +874,11 @@ fun QuickSilenceShortcutCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isTempLocked) "Konum kilidi aktif" else "Cami sessizlik modu",
+                    text = when {
+                        isTempLocked && hasActiveExitGeofence -> "Konum kilidi aktif"
+                        isTempLocked -> "Sessiz mod aktif"
+                        else -> "Cami sessizlik modu"
+                    },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = if (isTempLocked) {
                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -838,10 +889,10 @@ fun QuickSilenceShortcutCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isTempLocked) {
-                        "Ayrılınca ses otomatik açılacak"
-                    } else {
-                        "Buradan ayrılana kadar sessiz kalır"
+                    text = when {
+                        isTempLocked && hasActiveExitGeofence -> "Ayrılınca ses otomatik açılacak"
+                        isTempLocked -> "Manuel açın (arka plan konum izni yok)"
+                        else -> "Buradan ayrılana kadar sessiz kalır"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isTempLocked) {
@@ -866,6 +917,7 @@ fun QuickSilenceShortcutCard(
                                     showStatusNotification = true
                                 )
                                 isTempLocked = SilenceController.isSilencedOrLocked(context)
+                                hasActiveExitGeofence = SilenceController.hasActiveExitGeofence(context)
                                 Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
                             } finally {
                                 isProcessing = false
@@ -910,10 +962,11 @@ fun QuickSilenceShortcutCard(
                                     showStatusNotification = true
                                 )
                                 isTempLocked = SilenceController.isSilencedOrLocked(context)
-                                if (result.usedVibrateFallbackDueToMissingDnd) {
-                                    showDndDialog = true
-                                } else {
-                                    Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                hasActiveExitGeofence = SilenceController.hasActiveExitGeofence(context)
+                                when {
+                                    result.usedVibrateFallbackDueToMissingDnd -> showDndDialog = true
+                                    result.missingBackgroundLocationPermission -> showBgLocationDialog = true
+                                    else -> Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
                                 }
                             } catch (e: Exception) {
                                 Toast.makeText(context, "Hata: ${e.message}", Toast.LENGTH_SHORT).show()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -18,6 +19,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -29,6 +31,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -38,19 +42,28 @@ import com.example.R
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.geofence.MosqueGeofenceManager
+import com.example.geofence.SilenceController
 import com.example.ui.kuran.KuranActivity
 
 class QuickSilenceGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val isLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
+        val initialLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
+        val initialMissingBg = initialLocked &&
+            !SilenceController.hasActiveExitGeofence(context) &&
+            !MosqueGeofenceManager.hasBackgroundLocationPermission(context)
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            val isLocked = prefs[WidgetStateKeys.IS_LOCATION_LOCKED] ?: initialLocked
+            val missingBgLocation = prefs[WidgetStateKeys.MISSING_BG_LOCATION] ?: initialMissingBg
+
             ExpressiveGlanceTheme(context) {
                 Column(
                     modifier = GlanceModifier
@@ -84,7 +97,11 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                             Spacer(modifier = GlanceModifier.width(6.dp))
                             Column(modifier = GlanceModifier.defaultWeight()) {
                                 Text(
-                                    text = if (isLocked) "Konum Kilidi Aktif" else "Konum Bazlı Sessize Alma",
+                                    text = when {
+                                        isLocked && missingBgLocation -> "Sessiz Mod Aktif"
+                                        isLocked -> "Konum Kilidi Aktif"
+                                        else -> "Konum Bazlı Sessize Alma"
+                                    },
                                     style = TextStyle(
                                         color = if (isLocked) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface,
                                         fontSize = 12.sp,
@@ -93,7 +110,11 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = if (isLocked) "Ayrılınca ses otomatik açılacak" else "Bulunduğunuz konumda sessize alın",
+                                    text = when {
+                                        isLocked && missingBgLocation -> "Manuel açın (arka plan konum izni yok)"
+                                        isLocked -> "Ayrılınca ses otomatik açılacak"
+                                        else -> "Bulunduğunuz konumda sessize alın"
+                                    },
                                     style = TextStyle(
                                         color = GlanceTheme.colors.onSurfaceVariant,
                                         fontSize = 10.sp
@@ -149,7 +170,11 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (isLocked) "Konum Kilitli" else "Ayrılana Kadar Sessize Al",
+                                text = when {
+                                    isLocked && missingBgLocation -> "Sessize Alındı"
+                                    isLocked -> "Konum Kilitli"
+                                    else -> "Ayrılana Kadar Sessize Al"
+                                },
                                 style = TextStyle(
                                     color = if (isLocked) {
                                         GlanceTheme.colors.onPrimary
@@ -195,11 +220,15 @@ class QuickSilenceGlanceWidget : GlanceAppWidget() {
 class MiniSilenceGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val isLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
+        val initialLocked = runCatching { MosqueGeofenceManager.isTempLocationLocked(context) }.getOrDefault(false)
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            val isLocked = prefs[WidgetStateKeys.IS_LOCATION_LOCKED] ?: initialLocked
+
             ExpressiveGlanceTheme(context) {
                 Column(
                     modifier = GlanceModifier
@@ -253,18 +282,23 @@ class MiniSilenceGlanceWidget : GlanceAppWidget() {
 class KuranGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = context.getSharedPreferences("quran_prefs", Context.MODE_PRIVATE)
-        val lastPage = prefs.getInt("last_read_page", 0)
+        val prefsReader = context.getSharedPreferences("quran_prefs", Context.MODE_PRIVATE)
+        val initialLastPage = prefsReader.getInt("last_read_page", 0)
             .coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranCatalog.TOTAL_PAGES)
-        val badge = if (lastPage == 0) "Fâtiha" else "s. $lastPage"
-        val openKuranIntent = Intent(context, KuranActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("EXTRA_START_PAGE", lastPage)
-        }
 
         provideContent {
+            val glancePrefs = currentState<Preferences>()
+            val lastPage = (glancePrefs[WidgetStateKeys.LAST_QURAN_PAGE] ?: initialLastPage)
+                .coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranCatalog.TOTAL_PAGES)
+            val badge = if (lastPage == 0) "Fâtiha" else "s. $lastPage"
+            val openKuranIntent = Intent(context, KuranActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("EXTRA_START_PAGE", lastPage)
+            }
+
             ExpressiveGlanceTheme(context) {
                 Column(
                     modifier = GlanceModifier

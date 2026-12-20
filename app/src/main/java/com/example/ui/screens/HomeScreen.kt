@@ -17,14 +17,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.FeatureTourCatalog
+import kotlin.math.abs
 import com.example.data.local.HomeCardPreferences
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.QuranReadingTracker
@@ -36,8 +41,10 @@ import com.example.ui.components.HomePrayerTimesList
 import com.example.ui.components.HomeTopHeader
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.PrayerNotificationSettingsSheet
+import com.example.ui.components.LocalCoachMarkAnchors
 import com.example.ui.components.buildHomePrayerRows
 import com.example.ui.theme.AppDimens
+import com.example.ui.theme.LocalReducedMotion
 import com.example.viewmodel.ZikirmatikViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -68,7 +75,8 @@ fun HomeScreen(
     onUpdatePrayerAlarmSettings: (prayerName: String, exact: Boolean, days: String, early: Boolean, offset: Int) -> Unit = { _, _, _, _, _ -> },
     onUpdatePrayerMode: (prayerName: String, mode: String) -> Unit = { _, _ -> },
     onOpenSoundPickerForPrayer: (prayerName: String) -> Unit = {},
-    onOpenAllPrayersPanel: () -> Unit = {}
+    onOpenAllPrayersPanel: () -> Unit = {},
+    activeCoachMarkTargetKey: String? = null
 ) {
     val context = LocalContext.current
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
@@ -124,10 +132,80 @@ fun HomeScreen(
     val cityText = today?.city?.ifBlank { null } ?: alarmSettings.selectedCity.ifBlank { "İstanbul" }
     val districtText = today?.district?.ifBlank { null } ?: alarmSettings.selectedDistrict.ifBlank { "İstanbul" }
 
+    val scrollState = rememberScrollState()
+    val coachAnchors = LocalCoachMarkAnchors.current
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(activeCoachMarkTargetKey) {
+        val key = activeCoachMarkTargetKey
+        if (key == null) {
+            coachAnchors?.isScrollingTarget = false
+            return@LaunchedEffect
+        }
+        val anchors = coachAnchors ?: return@LaunchedEffect
+
+        // Bottom navigation bar targets don't live inside this scroll container.
+        if (key == FeatureTourCatalog.ANCHOR_NAV_KIBLE) {
+            anchors.isScrollingTarget = false
+            withFrameNanos { }
+            anchors.refresh(key)
+            return@LaunchedEffect
+        }
+
+        anchors.isScrollingTarget = true
+        try {
+            // Let initial layout settle after tab switch or step change.
+            withFrameNanos { }
+            val currentScroll = scrollState.value
+            val desiredScroll: Int = if (key == FeatureTourCatalog.ANCHOR_MORE_MENU) {
+                // Üst bardaki '...' menü düğmesi için listeyi her zaman en üste kaydır.
+                0
+            } else {
+                val rect = anchors.refresh(key)
+                if (rect == null) {
+                    currentScroll
+                } else {
+                    val topSafePx = with(density) { 96.dp.toPx() }
+                    val bottomSafePx = if (viewportHeightPx > 0) {
+                        (viewportHeightPx - with(density) { bottomContentPadding.toPx() }).coerceAtLeast(topSafePx + 120f)
+                    } else {
+                        with(density) { 520.dp.toPx() }
+                    }
+                    when {
+                        rect.top < topSafePx ->
+                            (currentScroll + (rect.top - topSafePx)).toInt()
+                        rect.bottom > bottomSafePx ->
+                            (currentScroll + (rect.top - topSafePx)).toInt()
+                        else -> currentScroll
+                    }.coerceIn(0, scrollState.maxValue)
+                }
+            }
+
+            if (abs(desiredScroll - scrollState.value) > 2) {
+                if (reducedMotion) {
+                    scrollState.scrollTo(desiredScroll)
+                } else {
+                    scrollState.animateScrollTo(desiredScroll)
+                }
+            }
+
+            // Kaydırma tamamlandıktan sonra hedefin kök koordinatlarını yeniden ölç.
+            withFrameNanos { }
+            anchors.refresh(key)
+            withFrameNanos { }
+            anchors.refresh(key)
+        } finally {
+            anchors.isScrollingTarget = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .onSizeChanged { viewportHeightPx = it.height }
+            .verticalScroll(scrollState)
             .widthIn(max = 600.dp)
             .padding(
                 PaddingValues(

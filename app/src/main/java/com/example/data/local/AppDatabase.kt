@@ -121,16 +121,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal fun configureBuilder(builder: Builder<AppDatabase>): Builder<AppDatabase> {
+            return builder
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = false)
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "prayer_times.db"
-                )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = false)
-                    .build()
+                val instance = configureBuilder(
+                    Room.databaseBuilder(
+                        context.applicationContext,
+                        AppDatabase::class.java,
+                        "prayer_times.db"
+                    )
+                ).build()
                 INSTANCE = instance
                 instance
             }

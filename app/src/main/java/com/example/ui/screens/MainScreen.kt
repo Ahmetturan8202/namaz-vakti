@@ -15,6 +15,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -53,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +63,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,17 +83,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
+import com.example.data.local.CoachMarkStep
+import com.example.data.local.FeatureTourCatalog
+import com.example.data.local.FeatureTourEntry
+import com.example.data.local.FeatureTourTargetScreen
+import com.example.data.local.OnboardingPreferences
+import com.example.data.local.OnboardingState
 import com.example.data.update.UpdateInstaller
 import com.example.data.update.UpdatePreferences
 import com.example.data.update.UpdateRepository
 import com.example.notification.ReligiousDayReminderManager
+import com.example.ui.components.CoachMarkAnchorState
+import com.example.ui.components.CoachMarkSpotlightOverlay
 import com.example.ui.components.DiyanetDistrictPickerSheet
 import com.example.ui.components.IslamicPatternBackground
+import com.example.ui.components.LocalCoachMarkAnchors
+import com.example.ui.components.OnboardingOverlay
 import com.example.ui.components.PrayerNotificationPanelSheet
 import com.example.ui.components.ReligiousDaysBottomSheet
 import com.example.ui.components.SoundPickerSheet
 import com.example.ui.components.TimeWheelPickerSheet
 import com.example.ui.components.UpdateFlowHost
+import com.example.ui.components.WhatsNewBottomSheet
+import com.example.ui.components.WidgetQuickSilenceGuideDialog
+import com.example.ui.components.coachMarkTarget
+import com.example.ui.components.toCoachMarkStep
 import com.example.ui.kuran.KuranActivity
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ExpressiveMotion
@@ -103,6 +122,7 @@ import com.example.ui.theme.rememberMorph
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.viewmodel.PrayerViewModel
 import com.example.viewmodel.ZikirmatikViewModel
+import kotlinx.coroutines.launch
 import java.util.concurrent.CancellationException
 
 sealed interface WheelPickerTarget {
@@ -190,7 +210,44 @@ fun MainScreen(viewModel: PrayerViewModel) {
         viewModel.refreshLocation(hasFineNow || hasCoarseNow)
     }
 
-    LaunchedEffect(Unit) {
+    val scope = rememberCoroutineScope()
+    val onboardingStore = remember(context) { OnboardingPreferences.get(context) }
+    val onboardingState by onboardingStore.stateFlow.collectAsState(initial = OnboardingState())
+    val coachMarkAnchors = remember { CoachMarkAnchorState() }
+
+    var forceShowOnboarding by remember { mutableStateOf(false) }
+    var justCompletedOnboarding by remember { mutableStateOf(false) }
+    var startupPermissionsChecked by remember { mutableStateOf(false) }
+    var whatsNewChecked by remember { mutableStateOf(false) }
+    var whatsNewEntries by remember { mutableStateOf<List<FeatureTourEntry>>(emptyList()) }
+    var whatsNewSubtitle by remember { mutableStateOf("Yeni eklenen özellikleri keşfedin") }
+    var whatsNewFromUpgrade by remember { mutableStateOf(false) }
+    var activeCoachMarkQueue by remember { mutableStateOf<List<CoachMarkStep>>(emptyList()) }
+    var activeCoachMarkIndex by remember { mutableIntStateOf(0) }
+    var homeTipsScheduled by remember { mutableStateOf(false) }
+    var showWidgetGuideDialog by remember { mutableStateOf(false) }
+
+    val showOnboardingOverlay = onboardingState.loaded && (!onboardingState.onboardingCompleted || forceShowOnboarding)
+    val showWhatsNewSheet = whatsNewEntries.isNotEmpty() && !showOnboardingOverlay
+    val currentCoachMarkStep = if (!showOnboardingOverlay && !showWhatsNewSheet && !showWidgetGuideDialog) {
+        activeCoachMarkQueue.getOrNull(activeCoachMarkIndex)
+    } else {
+        null
+    }
+
+    LaunchedEffect(currentCoachMarkStep?.targetKey) {
+        if (currentCoachMarkStep?.targetKey == FeatureTourCatalog.ANCHOR_NAV_KIBLE) {
+            isBottomBarVisible = true
+        }
+    }
+
+    // Açılış izin kontrolü: onboarding tamamlanmadan izin pencerelerini üst üste açma!
+    LaunchedEffect(onboardingState.loaded, onboardingState.onboardingCompleted) {
+        if (!onboardingState.loaded || !onboardingState.onboardingCompleted || startupPermissionsChecked) {
+            return@LaunchedEffect
+        }
+        startupPermissionsChecked = true
+
         val permissionsToRequest = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -211,7 +268,10 @@ fun MainScreen(viewModel: PrayerViewModel) {
         } else {
             viewModel.refreshLocation(true)
         }
+    }
 
+    // Güncelleme kontrolü (ilk kurulum/onboarding'den bağımsız çalışabilir)
+    LaunchedEffect(Unit) {
         if (UpdateRepository.isUpdaterConfigured() &&
             UpdatePreferences.isAutoCheckEnabled(context) &&
             UpdatePreferences.shouldRunDailyAutoCheck(context)
@@ -224,6 +284,127 @@ fun MainScreen(viewModel: PrayerViewModel) {
             )
             if (found != null) {
                 UpdateInstaller.showAvailableDialog(found)
+            }
+        }
+    }
+
+    // Sürüm yükseltmesinde "Yenilikler" rehberini aç (ilk kurulumda gösterilmez)
+    LaunchedEffect(onboardingState.loaded, onboardingState.onboardingCompleted, onboardingState.lastSeenVersionCode, justCompletedOnboarding) {
+        if (!onboardingState.loaded || !onboardingState.onboardingCompleted || whatsNewChecked || justCompletedOnboarding) {
+            return@LaunchedEffect
+        }
+        whatsNewChecked = true
+
+        val currentVersion = BuildConfig.VERSION_CODE
+        val lastSeen = onboardingState.lastSeenVersionCode
+        if (lastSeen <= 0) {
+            onboardingStore.setLastSeenVersionCode(currentVersion)
+            return@LaunchedEffect
+        }
+        val upgradeEntries = FeatureTourCatalog.entriesForUpgrade(
+            lastSeenVersionCode = lastSeen,
+            currentVersionCode = currentVersion,
+            isFreshInstall = false
+        )
+        if (upgradeEntries.isNotEmpty()) {
+            whatsNewSubtitle = "Son güncelleme ile gelen yenilikler"
+            whatsNewFromUpgrade = true
+            whatsNewEntries = upgradeEntries
+        } else if (lastSeen < currentVersion) {
+            onboardingStore.setLastSeenVersionCode(currentVersion)
+        }
+    }
+
+    // İlk açılış (veya tekrar tanıtım) sonrasında ana ekranda tek seferlik sıralı ipuçları
+    LaunchedEffect(onboardingState.loaded, onboardingState.onboardingCompleted, showOnboardingOverlay, showWhatsNewSheet, selectedTab, showReligiousDaysScreen) {
+        if (!onboardingState.loaded || !onboardingState.onboardingCompleted || showOnboardingOverlay || showWhatsNewSheet) {
+            return@LaunchedEffect
+        }
+        if (homeTipsScheduled || selectedTab != 0 || showReligiousDaysScreen || activeCoachMarkQueue.isNotEmpty()) {
+            return@LaunchedEffect
+        }
+        val unseen = FeatureTourCatalog.unseenHomeCoachMarks(onboardingState.seenCoachMarkIds)
+        if (unseen.isNotEmpty()) {
+            homeTipsScheduled = true
+            activeCoachMarkQueue = unseen
+            activeCoachMarkIndex = 0
+        }
+    }
+
+    fun dismissAllCoachMarks() {
+        val idsToMark = activeCoachMarkQueue
+            .map { it.id }
+            .filter { !it.startsWith("feature_try_") }
+        activeCoachMarkQueue = emptyList()
+        activeCoachMarkIndex = 0
+        if (idsToMark.isNotEmpty()) {
+            scope.launch {
+                onboardingStore.markCoachMarksSeen(idsToMark)
+            }
+        }
+    }
+
+    fun advanceCoachMark() {
+        val current = activeCoachMarkQueue.getOrNull(activeCoachMarkIndex)
+        if (current != null && !current.id.startsWith("feature_try_")) {
+            scope.launch {
+                onboardingStore.markCoachMarkSeen(current.id)
+            }
+        }
+        if (activeCoachMarkIndex + 1 < activeCoachMarkQueue.size) {
+            activeCoachMarkIndex += 1
+        } else {
+            activeCoachMarkQueue = emptyList()
+            activeCoachMarkIndex = 0
+        }
+    }
+
+    fun launchFeatureGuide(entry: FeatureTourEntry) {
+        val wasUpgrade = whatsNewFromUpgrade
+        whatsNewEntries = emptyList()
+        whatsNewFromUpgrade = false
+        if (wasUpgrade) {
+            scope.launch {
+                onboardingStore.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
+            }
+        }
+
+        when (entry.targetScreen) {
+            FeatureTourTargetScreen.HOME -> {
+                showReligiousDaysScreen = false
+                selectedTab = 0
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.QIBLA -> {
+                showReligiousDaysScreen = false
+                selectedTab = 1
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.ZIKIR -> {
+                showReligiousDaysScreen = false
+                selectedTab = 2
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.MOSQUE -> {
+                showReligiousDaysScreen = false
+                selectedTab = 3
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.RELIGIOUS_DAYS -> {
+                showReligiousDaysScreen = true
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.WIDGET_GUIDE -> {
+                showWidgetGuideDialog = true
             }
         }
     }
@@ -242,25 +423,7 @@ fun MainScreen(viewModel: PrayerViewModel) {
         }
     }
 
-    if (showReligiousDaysScreen) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val scale = 1f - (backSwipeProgress * 0.08f)
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = backSwipeProgress * 64f
-                }
-        ) {
-            ReligiousDaysScreen(
-                onNavigateBack = { showReligiousDaysScreen = false }
-            )
-        }
-        return
-    }
-
-    PredictiveBackHandler(enabled = selectedTab != 0) { progress ->
+    PredictiveBackHandler(enabled = selectedTab != 0 && !showReligiousDaysScreen) { progress ->
         try {
             progress.collect { backEvent ->
                 backSwipeProgress = backEvent.progress
@@ -282,12 +445,50 @@ fun MainScreen(viewModel: PrayerViewModel) {
         )
     }
 
+    CompositionLocalProvider(LocalCoachMarkAnchors provides coachMarkAnchors) {
     IslamicPatternBackground {
         SharedTransitionLayout {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0)
-            ) { _ ->
+            AnimatedContent(
+                targetState = showReligiousDaysScreen,
+                transitionSpec = {
+                    if (targetState) {
+                        (scaleIn(
+                            initialScale = if (reducedMotion) 1f else 0.92f,
+                            animationSpec = ExpressiveMotion.defaultSpring(reducedMotion)
+                        ) + fadeIn(ExpressiveMotion.defaultSpring(reducedMotion))) togetherWith
+                            fadeOut(ExpressiveMotion.snappySpring(reducedMotion))
+                    } else {
+                        fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)) togetherWith
+                            (scaleOut(
+                                targetScale = if (reducedMotion) 1f else 0.94f,
+                                animationSpec = ExpressiveMotion.snappySpring(reducedMotion)
+                            ) + fadeOut(ExpressiveMotion.snappySpring(reducedMotion)))
+                    }
+                },
+                label = "religious_days_screen_transition"
+            ) { isReligiousDaysOpen ->
+                if (isReligiousDaysOpen) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = 1f - (backSwipeProgress * 0.08f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = backSwipeProgress * 64f
+                            }
+                    ) {
+                        ReligiousDaysScreen(
+                            onNavigateBack = { showReligiousDaysScreen = false },
+                            remindersEnabledOverride = religiousDayRemindersEnabled,
+                            onRemindersChanged = { religiousDayRemindersEnabled = it }
+                        )
+                    }
+                } else {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                    ) { _ ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -362,7 +563,8 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                     },
                                     onOpenAllPrayersPanel = {
                                         showAllPrayersPanel = true
-                                    }
+                                    },
+                                    activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
                                 )
 
                                 1 -> QiblaScreen(
@@ -414,7 +616,23 @@ fun MainScreen(viewModel: PrayerViewModel) {
                                             ReligiousDayReminderManager.setEnabled(context, enabled)
                                         }
                                     },
-                                    onUpdateFound = { info -> UpdateInstaller.showAvailableDialog(info) }
+                                    onUpdateFound = { info -> UpdateInstaller.showAvailableDialog(info) },
+                                    onReplayOnboarding = {
+                                        activeCoachMarkQueue = emptyList()
+                                        activeCoachMarkIndex = 0
+                                        homeTipsScheduled = false
+                                        forceShowOnboarding = true
+                                        selectedTab = 0
+                                        showReligiousDaysScreen = false
+                                        scope.launch {
+                                            onboardingStore.resetCoachMarks()
+                                        }
+                                    },
+                                    onOpenWhatsNew = {
+                                        whatsNewSubtitle = "Tüm özellikler ve güncellemeler"
+                                        whatsNewFromUpgrade = false
+                                        whatsNewEntries = FeatureTourCatalog.allEntriesNewestFirst()
+                                    }
                                 )
                             }
                         }
@@ -440,8 +658,46 @@ fun MainScreen(viewModel: PrayerViewModel) {
                         )
                     }
                 }
+                    }
+                }
             }
         }
+    }
+
+    if (showOnboardingOverlay) {
+        OnboardingOverlay(
+            onFinished = { locationGranted ->
+                val wasReplay = forceShowOnboarding
+                justCompletedOnboarding = true
+                forceShowOnboarding = false
+                startupPermissionsChecked = true
+                homeTipsScheduled = false
+                selectedTab = 0
+                showReligiousDaysScreen = false
+                scope.launch {
+                    if (wasReplay) {
+                        onboardingStore.resetCoachMarks()
+                    }
+                    onboardingStore.completeOnboarding(BuildConfig.VERSION_CODE)
+                }
+                viewModel.refreshLocation(locationGranted)
+            },
+            onOpenDistrictPicker = {
+                viewModel.openDistrictPicker()
+            }
+        )
+    }
+
+    currentCoachMarkStep?.let { step ->
+        CoachMarkSpotlightOverlay(
+            step = step,
+            stepIndex = activeCoachMarkIndex,
+            totalSteps = activeCoachMarkQueue.size,
+            targetBounds = coachMarkAnchors.get(step.targetKey),
+            onNext = { advanceCoachMark() },
+            onDismissAll = { dismissAllCoachMarks() }
+        )
+    }
     }
 
     if (showReligiousDaysSheet) {
@@ -450,7 +706,9 @@ fun MainScreen(viewModel: PrayerViewModel) {
             onOpenFullScreen = {
                 showReligiousDaysSheet = false
                 showReligiousDaysScreen = true
-            }
+            },
+            remindersEnabledOverride = religiousDayRemindersEnabled,
+            onRemindersChanged = { religiousDayRemindersEnabled = it }
         )
     }
 
@@ -554,6 +812,45 @@ fun MainScreen(viewModel: PrayerViewModel) {
         }
     }
 
+    if (showWhatsNewSheet) {
+        WhatsNewBottomSheet(
+            entries = whatsNewEntries,
+            subtitle = whatsNewSubtitle,
+            onTryFeature = { entry -> launchFeatureGuide(entry) },
+            onDismiss = {
+                val wasUpgrade = whatsNewFromUpgrade
+                whatsNewEntries = emptyList()
+                whatsNewFromUpgrade = false
+                if (wasUpgrade) {
+                    scope.launch {
+                        onboardingStore.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showWidgetGuideDialog) {
+        WidgetQuickSilenceGuideDialog(
+            onShowMosqueCard = {
+                showWidgetGuideDialog = false
+                showReligiousDaysScreen = false
+                selectedTab = 0
+                isBottomBarVisible = true
+                activeCoachMarkQueue = listOf(
+                    CoachMarkStep(
+                        id = "feature_try_widget_mosque_card",
+                        targetKey = FeatureTourCatalog.ANCHOR_MOSQUE_CARD,
+                        title = "Hızlı Sessize Alma",
+                        message = "Cami Modu kartından tek dokunuşla sessize alabilir; aynı işlemi ana ekran widget'ıyla da yapabilirsiniz."
+                    )
+                )
+                activeCoachMarkIndex = 0
+            },
+            onDismiss = { showWidgetGuideDialog = false }
+        )
+    }
+
     UpdateFlowHost()
 }
 
@@ -619,6 +916,7 @@ private fun FloatingGlassNavBar(
                             horizontal = if (isSelected) 14.dp else 12.dp,
                             vertical = 8.dp
                         )
+                        .coachMarkTarget(item.testTag)
                         .testTag(item.testTag),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
