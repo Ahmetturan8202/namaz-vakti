@@ -151,6 +151,11 @@ fun QiblaBentoTile(
         compassManager.setCustomLocation(lat, lon, locName)
     }
 
+    val displayRotation = view.display?.rotation ?: android.view.Surface.ROTATION_0
+    LaunchedEffect(displayRotation) {
+        compassManager.updateDisplayRotation(displayRotation)
+    }
+
     var isResumed by remember { mutableStateOf(false) }
     var isInViewport by remember { mutableStateOf(true) }
 
@@ -162,9 +167,9 @@ fun QiblaBentoTile(
         }
     }
 
-    DisposableEffect(isResumed, isInViewport) {
+    DisposableEffect(isResumed, isInViewport, displayRotation) {
         if (isResumed && isInViewport) {
-            compassManager.startListening(requestLocationUpdates = false)
+            compassManager.startListening(requestLocationUpdates = false, displayRotation = displayRotation)
         } else {
             compassManager.stopListening()
         }
@@ -198,10 +203,11 @@ fun QiblaBentoTile(
         label = "mini_compass_heading"
     )
 
-    val isAligned5Deg = state.isSensorAvailable && hasLiveReading && QiblaMath.isAlignedWithQibla(
-        state.relativeAngle,
-        tolerance = 5.0f
-    )
+    val isAligned5Deg = state.isSensorAvailable && hasLiveReading && !state.isLowAccuracy &&
+        QiblaMath.isAlignedWithQibla(
+            state.relativeAngle,
+            tolerance = 5.0f
+        )
 
     var wasAligned by remember { mutableStateOf(false) }
     LaunchedEffect(isAligned5Deg) {

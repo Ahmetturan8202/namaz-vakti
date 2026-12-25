@@ -44,8 +44,12 @@ class QiblaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startCompass() {
-        compassManager.startListening()
+    fun startCompass(displayRotation: Int? = null) {
+        compassManager.startListening(displayRotation = displayRotation)
+    }
+
+    fun updateDisplayRotation(displayRotation: Int) {
+        compassManager.updateDisplayRotation(displayRotation)
     }
 
     fun stopCompass() {

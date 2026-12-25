@@ -1,8 +1,23 @@
 package com.example.qibla
 
 import android.hardware.GeomagneticField
-import android.location.Location
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.*
+
+data class SolarPosition(
+    val azimuthDeg: Float,
+    val elevationDeg: Float
+)
+
+data class QiblaSolarTime(
+    val time: LocalTime,
+    val sunAzimuthDeg: Float,
+    val sunElevationDeg: Float,
+    val formattedTime: String
+)
 
 /**
  * Mathematical calculations and formulas for precision Qibla Compass.
@@ -96,6 +111,108 @@ object QiblaMath {
      */
     fun isAlignedWithQibla(relativeAngle: Float, tolerance: Float = ALIGNMENT_TOLERANCE_DEGREES): Boolean {
         return abs(relativeAngle) <= tolerance
+    }
+
+    /**
+     * NOAA solar position equations for a given local date, minute of day (0..1439),
+     * timezone offset in hours, latitude (+N), and longitude (+E).
+     */
+    fun calculateSolarPosition(
+        latitude: Double,
+        longitude: Double,
+        date: LocalDate,
+        minuteOfDay: Int,
+        timezoneOffsetHours: Double
+    ): SolarPosition {
+        val daysInYear = if (date.isLeapYear) 366.0 else 365.0
+        val dayOfYear = date.dayOfYear.toDouble()
+        val fractionalHour = minuteOfDay / 60.0
+
+        val gamma = (2.0 * Math.PI / daysInYear) * (dayOfYear - 1.0 + (fractionalHour - 12.0) / 24.0)
+
+        val eqTimeMinutes = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2.0 * gamma) -
+                0.040849 * sin(2.0 * gamma)
+            )
+
+        val declRad = 0.006918 -
+            0.399912 * cos(gamma) +
+            0.070257 * sin(gamma) -
+            0.006758 * cos(2.0 * gamma) +
+            0.000907 * sin(2.0 * gamma) -
+            0.002697 * cos(3.0 * gamma) +
+            0.00148 * sin(3.0 * gamma)
+
+        val timeOffset = eqTimeMinutes + 4.0 * longitude - 60.0 * timezoneOffsetHours
+        val trueSolarTime = minuteOfDay.toDouble() + timeOffset
+        val haDeg = (trueSolarTime / 4.0) - 180.0
+        val haRad = Math.toRadians(haDeg)
+        val latRad = Math.toRadians(latitude)
+
+        val cosZenith = (sin(latRad) * sin(declRad) + cos(latRad) * cos(declRad) * cos(haRad))
+            .coerceIn(-1.0, 1.0)
+        val zenithDeg = Math.toDegrees(acos(cosZenith))
+        val elevationDeg = (90.0 - zenithDeg).toFloat()
+
+        // Clockwise azimuth from True North: East=90, South=180, West=270
+        val azY = -cos(declRad) * sin(haRad)
+        val azX = sin(declRad) * cos(latRad) - cos(declRad) * sin(latRad) * cos(haRad)
+        val azimuthDeg = normalize360(Math.toDegrees(atan2(azY, azX)).toFloat())
+
+        return SolarPosition(azimuthDeg = azimuthDeg, elevationDeg = elevationDeg)
+    }
+
+    /**
+     * Finds the local minute of day when the Sun's azimuth matches the Qibla bearing
+     * while the Sun is above the horizon (elevation > 0°), scanning in 1-minute steps.
+     * Returns null if the Sun never matches Qibla azimuth above the horizon on [date].
+     */
+    fun calculateQiblaTime(
+        latitude: Double,
+        longitude: Double,
+        date: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): QiblaSolarTime? {
+        val qiblaBearing = calculateQiblaBearing(latitude, longitude)
+        val noonInstant = date.atTime(12, 0).atZone(zoneId).toInstant()
+        val timezoneOffsetHours = zoneId.rules.getOffset(noonInstant).totalSeconds / 3600.0
+
+        var bestMinute = -1
+        var bestDiff = Float.MAX_VALUE
+        var bestSolarPos: SolarPosition? = null
+
+        for (minute in 0 until 1440) {
+            val solarPos = calculateSolarPosition(
+                latitude = latitude,
+                longitude = longitude,
+                date = date,
+                minuteOfDay = minute,
+                timezoneOffsetHours = timezoneOffsetHours
+            )
+            if (solarPos.elevationDeg <= 0f) continue
+
+            val diff = abs(normalize180(solarPos.azimuthDeg - qiblaBearing))
+            if (diff < bestDiff) {
+                bestDiff = diff
+                bestMinute = minute
+                bestSolarPos = solarPos
+            }
+        }
+
+        if (bestMinute < 0 || bestSolarPos == null || bestDiff > 2.0f) {
+            return null
+        }
+
+        val time = LocalTime.of(bestMinute / 60, bestMinute % 60)
+        return QiblaSolarTime(
+            time = time,
+            sunAzimuthDeg = bestSolarPos.azimuthDeg,
+            sunElevationDeg = bestSolarPos.elevationDeg,
+            formattedTime = String.format(Locale.US, "%02d:%02d", time.hour, time.minute)
+        )
     }
 
     /**

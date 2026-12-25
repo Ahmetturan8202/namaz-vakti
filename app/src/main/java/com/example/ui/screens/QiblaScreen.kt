@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.Surface
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -76,6 +79,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.qibla.CompassSensorMode
 import com.example.qibla.QiblaCompassState
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ExpressiveMotion
@@ -134,8 +139,13 @@ fun QiblaScreen(
         }
     }
 
-    LifecycleResumeEffect(Unit) {
-        viewModel.startCompass()
+    val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
+    LaunchedEffect(displayRotation) {
+        viewModel.updateDisplayRotation(displayRotation)
+    }
+
+    LifecycleResumeEffect(displayRotation) {
+        viewModel.startCompass(displayRotation)
         onPauseOrDispose { viewModel.stopCompass() }
     }
 
@@ -157,9 +167,10 @@ fun QiblaScreen(
         label = "continuousHeadingAnimation"
     )
 
+    val canConfirmAlignment = state.isAligned && !state.isLowAccuracy
     var wasAligned by remember { mutableStateOf(false) }
-    LaunchedEffect(state.isAligned) {
-        if (state.isAligned && !wasAligned) {
+    LaunchedEffect(canConfirmAlignment) {
+        if (canConfirmAlignment && !wasAligned) {
             view.performExpressiveConfirm()
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -172,7 +183,7 @@ fun QiblaScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         }
-        wasAligned = state.isAligned
+        wasAligned = canConfirmAlignment
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "alignmentGlow")
@@ -189,7 +200,7 @@ fun QiblaScreen(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val accentColor by animateColorAsState(
-        targetValue = if (state.isAligned) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (canConfirmAlignment) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = ExpressiveMotion.defaultSpring(reducedMotion),
         label = "qibla_accent"
     )
@@ -199,7 +210,7 @@ fun QiblaScreen(
     val northColor = MaterialTheme.colorScheme.error
     val dialCenterSurface = MaterialTheme.colorScheme.surfaceContainerHigh
 
-    val isTilted = abs(state.pitch) > 20f || abs(state.roll) > 20f
+    val isTilted = state.isUprightMode || abs(state.pitch) > 20f || abs(state.roll) > 20f
 
     Box(
         modifier = Modifier
@@ -219,13 +230,15 @@ fun QiblaScreen(
         ) {
             QiblaTopHeader(
                 onNavigateBack = onNavigateBack,
-                locationName = state.locationName
+                locationDisplayText = state.locationDisplayText,
+                accuracy = state.accuracy
             )
 
             QiblaAlignmentStatusPill(
-                isAligned = state.isAligned,
+                isAligned = canConfirmAlignment,
+                isLowAccuracy = state.isLowAccuracy,
                 relativeAngle = state.relativeAngle,
-                glowAlpha = if (state.isAligned) effectiveGlowAlpha else 1f
+                glowAlpha = if (canConfirmAlignment) effectiveGlowAlpha else 1f
             )
 
             BoxWithConstraints(
@@ -239,8 +252,8 @@ fun QiblaScreen(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(
-                        width = if (state.isAligned) 2.dp else 1.dp,
-                        color = if (state.isAligned) primaryColor.copy(alpha = effectiveGlowAlpha) else dialRingColor
+                        width = if (canConfirmAlignment) 2.dp else 1.dp,
+                        color = if (canConfirmAlignment) primaryColor.copy(alpha = effectiveGlowAlpha) else dialRingColor
                     ),
                     modifier = Modifier.size(dialSize)
                 ) {
@@ -254,7 +267,7 @@ fun QiblaScreen(
                             drawCompassDial(
                                 heading = animatedHeading,
                                 qiblaBearing = state.qiblaBearing,
-                                isAligned = state.isAligned,
+                                isAligned = canConfirmAlignment,
                                 primaryColor = primaryColor,
                                 ringColor = dialRingColor,
                                 majorColor = dialTickMajorColor,
@@ -266,22 +279,24 @@ fun QiblaScreen(
                         }
 
                         CenterNeedleCore(
-                            isAligned = state.isAligned,
-                            accentColor = if (state.isAligned) primaryColor else accentColor
+                            isAligned = canConfirmAlignment,
+                            accentColor = if (canConfirmAlignment) primaryColor else accentColor
                         )
                     }
                 }
             }
 
-            if (isTilted) {
-                TiltWarningPill()
-            }
+            ParallelHoldHintPill(
+                isEmphasized = isTilted,
+                isUprightMode = state.isUprightMode
+            )
 
             QiblaTelemetryCards(state = state)
         }
 
-        if (state.isLowAccuracy) {
+        if (state.showCalibrationWarning) {
             CalibrationWarningDialog(
+                reducedMotion = reducedMotion,
                 onDismiss = { viewModel.dismissCalibrationWarning() }
             )
         }
@@ -291,8 +306,27 @@ fun QiblaScreen(
 @Composable
 private fun QiblaTopHeader(
     onNavigateBack: (() -> Unit)?,
-    locationName: String
+    locationDisplayText: String,
+    accuracy: Int
 ) {
+    val (accuracyLabel, accuracyBg, accuracyFg) = when (accuracy) {
+        SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> Triple(
+            "Doğruluk: Yüksek",
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.primary
+        )
+        SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> Triple(
+            "Doğruluk: Orta",
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        else -> Triple(
+            "Doğruluk: Düşük",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -325,7 +359,7 @@ private fun QiblaTopHeader(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = locationName,
+                    text = locationDisplayText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -333,17 +367,35 @@ private fun QiblaTopHeader(
                 )
             }
         }
-        Surface(
-            shape = RoundedCornerShape(AppDimens.ChipRadius),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = "Gerçek Kuzey",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = AppDimens.SpaceSM, vertical = 6.dp)
-            )
+            Surface(
+                shape = RoundedCornerShape(AppDimens.ChipRadius),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = "Gerçek Kuzey",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = AppDimens.SpaceSM, vertical = 5.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(AppDimens.ChipRadius),
+                color = accuracyBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.testTag("qibla_accuracy_badge")
+            ) {
+                Text(
+                    text = accuracyLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accuracyFg,
+                    modifier = Modifier.padding(horizontal = AppDimens.SpaceSM, vertical = 4.dp)
+                )
+            }
         }
     }
 }
@@ -351,12 +403,14 @@ private fun QiblaTopHeader(
 @Composable
 private fun QiblaAlignmentStatusPill(
     isAligned: Boolean,
+    isLowAccuracy: Boolean,
     relativeAngle: Float,
     glowAlpha: Float
 ) {
     val roundedAngle = round(abs(relativeAngle)).toInt()
     val statusText = when {
         isAligned -> "Kıble yönündesiniz"
+        isLowAccuracy && abs(relativeAngle) <= 2f -> "Kalibrasyon gerekli ($roundedAngle°)"
         relativeAngle > 0 -> "Sağa $roundedAngle° dönün"
         else -> "Sola $roundedAngle° dönün"
     }
@@ -438,10 +492,17 @@ private fun CenterNeedleCore(
 }
 
 @Composable
-private fun TiltWarningPill() {
+private fun ParallelHoldHintPill(
+    isEmphasized: Boolean,
+    isUprightMode: Boolean
+) {
     Surface(
         shape = RoundedCornerShape(AppDimens.ControlRadius),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = if (isEmphasized) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
@@ -455,17 +516,37 @@ private fun TiltWarningPill() {
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
-            Text(
-                text = "Doğru ölçüm için telefonu düz tutun",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+            Column {
+                Text(
+                    text = "En doğru sonuç için telefonu yere paralel tutun",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isEmphasized) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                if (isUprightMode) {
+                    Text(
+                        text = "Dik tutuş: Arka kamera yönü algılanıyor",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun QiblaTelemetryCards(state: QiblaCompassState) {
+    val sensorSourceSubtitle = when (state.sensorMode) {
+        CompassSensorMode.ROTATION_VECTOR -> "Dönme vektörü"
+        CompassSensorMode.GEOMAGNETIC_ROTATION_VECTOR -> "Jeomanyetik füzyon"
+        CompassSensorMode.ACCEL_MAG -> "İvme + Manyetik"
+        CompassSensorMode.UNAVAILABLE -> "Sensör yok"
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
@@ -504,7 +585,7 @@ private fun QiblaTelemetryCards(state: QiblaCompassState) {
             TelemetryTile(
                 title = "Sensör",
                 value = if (state.isSensorAvailable) "Aktif" else "Yok",
-                subtitle = "Pusula füzyonu",
+                subtitle = sensorSourceSubtitle,
                 icon = Icons.Outlined.Sensors,
                 modifier = Modifier.weight(1f)
             )
@@ -531,7 +612,7 @@ private fun QiblaTelemetryCards(state: QiblaCompassState) {
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Konum Koordinatları",
+                        text = state.locationDisplayText,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -544,6 +625,38 @@ private fun QiblaTelemetryCards(state: QiblaCompassState) {
                         ),
                         style = TabularNumberSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        state.qiblaTime?.let { qiblaTime ->
+            Surface(
+                shape = RoundedCornerShape(AppDimens.CardRadius),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("qibla_solar_time_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppDimens.SpaceMD),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WbSunny,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Kıble saati: ${qiblaTime.formattedTime} - bu saatte güneşe dönen kıbleye dönmüş olur",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -608,7 +721,22 @@ private fun TelemetryTile(
 }
 
 @Composable
-private fun CalibrationWarningDialog(onDismiss: () -> Unit) {
+private fun CalibrationWarningDialog(
+    reducedMotion: Boolean,
+    onDismiss: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "figure8Calibration")
+    val figure8Tilt by transition.animateFloat(
+        initialValue = -18f,
+        targetValue = 18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "figure8Tilt"
+    )
+    val effectiveTilt = if (reducedMotion) 0f else figure8Tilt
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -618,7 +746,9 @@ private fun CalibrationWarningDialog(onDismiss: () -> Unit) {
                 imageVector = Icons.Outlined.AllInclusive,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier
+                    .size(40.dp)
+                    .graphicsLayer { rotationZ = effectiveTilt }
             )
         },
         title = {
