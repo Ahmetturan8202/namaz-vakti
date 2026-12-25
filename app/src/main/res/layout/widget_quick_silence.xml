@@ -20,10 +20,11 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="14dp"
-            android:layout_height="14dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:contentDescription="Konum Kilidi"
-            android:src="@drawable/ic_widget_location" />
+            android:src="@drawable/ic_widget_location"
+            android:tint="@color/text_primary" />
 
         <TextView
             android:id="@+id/widget_quick_status_text"
@@ -35,7 +36,7 @@
             android:fontFamily="sans-serif-medium"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="📍 Konum Bazlı Sessize Alma"
+            android:text="Konum Bazlı Sessize Alma"
             android:textColor="@color/text_primary"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -64,7 +65,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- Button 1: 🔕 Buradan Ayrılana Kadar Sessize Al -->
+        <!-- Button 1: Buradan Ayrılana Kadar Sessize Al -->
         <LinearLayout
             android:id="@+id/widget_quick_btn_silence"
             android:layout_width="0dp"
@@ -72,24 +73,33 @@
             android:layout_weight="1"
             android:background="@drawable/widget_btn_silence"
             android:gravity="center"
+            android:orientation="horizontal"
             android:paddingStart="6dp"
             android:paddingEnd="6dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_silent"
+                android:tint="@color/notif_icon_tint" />
 
             <TextView
                 android:id="@+id/widget_quick_btn_silence_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-bold"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="🔕 Ayrılana Kadar Sessize Al"
+                android:text="Ayrılana Kadar Sessize Al"
                 android:textColor="@color/notif_icon_tint"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Button 2: 🔊 Sessizden Çıkar -->
+        <!-- Button 2: Sessizden Çıkar -->
         <LinearLayout
             android:id="@+id/widget_quick_btn_unmute"
             android:layout_width="wrap_content"
@@ -97,15 +107,24 @@
             android:layout_marginStart="8dp"
             android:background="@drawable/widget_btn_unmute"
             android:gravity="center"
+            android:orientation="horizontal"
             android:paddingStart="12dp"
             android:paddingEnd="12dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_sound"
+                android:tint="@color/text_primary" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
-                android:text="🔊 Sesi Aç"
+                android:text="Sesi Aç"
                 android:textColor="@color/text_primary"
                 android:textSize="11sp" />
         </LinearLayout>

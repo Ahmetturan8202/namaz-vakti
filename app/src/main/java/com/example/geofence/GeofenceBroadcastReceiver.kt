@@ -211,7 +211,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             )
                 .setSmallIcon(com.example.R.drawable.ic_stat_silent)
                 .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
-                .setContentTitle("🕌 Cami Modu Test: 20 Dk Uyanma Başarılı")
+                .setContentTitle("Cami Modu Test: 20 Dk Uyanma Başarılı")
                 .setContentText("5 saniyelik test alarmı çalıştı! Zaman sınırlı sanal çit başarıyla uyandırıldı.")
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)

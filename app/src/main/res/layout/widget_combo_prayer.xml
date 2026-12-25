@@ -374,18 +374,34 @@
         android:orientation="vertical">
 
         <!-- Üst Satır: Tam Genişlikte Durum ve Açıklama Metni (Asla kesilmez) -->
-        <TextView
-            android:id="@+id/widget_combo_status_text"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:text="📍 Konum Kilidi: Buradan ayrılana kadar sessize al"
-            android:textColor="@color/text_secondary"
-            android:textSize="10sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_location"
+                android:tint="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/widget_combo_status_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="Konum Kilidi: Buradan ayrılana kadar sessize al"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+        </LinearLayout>
 
         <!-- Alt Satır: Yan yana iki geniş, simetrik ve şık buton (weight: 1) -->
         <LinearLayout
@@ -395,7 +411,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Button 1: 🔕 Sessize Al -->
+            <!-- Button 1: Sessize Al -->
             <LinearLayout
                 android:id="@+id/widget_combo_btn_silence"
                 android:layout_width="0dp"
@@ -403,24 +419,33 @@
                 android:layout_weight="1"
                 android:background="@drawable/widget_btn_silence"
                 android:gravity="center"
+                android:orientation="horizontal"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_silent"
+                    android:tint="@color/notif_icon_tint" />
 
                 <TextView
                     android:id="@+id/widget_combo_btn_silence_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-bold"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="🔕 Sessize Al"
+                    android:text="Sessize Al"
                     android:textColor="@color/notif_icon_tint"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Button 2: 🔊 Sesi Aç -->
+            <!-- Button 2: Sesi Aç -->
             <LinearLayout
                 android:id="@+id/widget_combo_btn_unmute"
                 android:layout_width="0dp"
@@ -429,17 +454,26 @@
                 android:layout_weight="1"
                 android:background="@drawable/widget_btn_unmute"
                 android:gravity="center"
+                android:orientation="horizontal"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_sound"
+                    android:tint="@color/text_primary" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="🔊 Sesi Aç"
+                    android:text="Sesi Aç"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp" />
             </LinearLayout>
