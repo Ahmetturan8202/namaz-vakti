@@ -7,13 +7,15 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class MosqueBackgroundSettings(
     val enabled: Boolean = true,
-    val wifiOnly: Boolean = false
+    val wifiOnly: Boolean = false,
+    val showOnWidgets: Boolean = true
 )
 
 object MosqueBackgroundPreferences {
     private const val PREFS_NAME = "mosque_background_prefs"
     private const val KEY_ENABLED = "mosque_bg_enabled"
     private const val KEY_WIFI_ONLY = "mosque_bg_wifi_only"
+    private const val KEY_SHOW_ON_WIDGETS = "mosque_bg_show_on_widgets"
     private const val KEY_LAST_CATALOG_CHECK_MS = "mosque_bg_last_catalog_check_ms"
     private const val KEY_PREFETCH_DATE = "mosque_bg_prefetch_date"
     private const val KEY_PREFETCH_ATTEMPTS = "mosque_bg_prefetch_attempts"
@@ -31,7 +33,8 @@ object MosqueBackgroundPreferences {
             val prefs = prefs(context)
             _settings.value = MosqueBackgroundSettings(
                 enabled = prefs.getBoolean(KEY_ENABLED, true),
-                wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, false)
+                wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, false),
+                showOnWidgets = prefs.getBoolean(KEY_SHOW_ON_WIDGETS, true)
             )
             initialized = true
         }
@@ -47,6 +50,12 @@ object MosqueBackgroundPreferences {
         ensureInitialized(context)
         prefs(context).edit().putBoolean(KEY_WIFI_ONLY, wifiOnly).apply()
         _settings.value = _settings.value.copy(wifiOnly = wifiOnly)
+    }
+
+    fun setShowOnWidgets(context: Context, showOnWidgets: Boolean) {
+        ensureInitialized(context)
+        prefs(context).edit().putBoolean(KEY_SHOW_ON_WIDGETS, showOnWidgets).apply()
+        _settings.value = _settings.value.copy(showOnWidgets = showOnWidgets)
     }
 
     fun getLastCatalogCheckMs(context: Context): Long =

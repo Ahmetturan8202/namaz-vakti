@@ -108,8 +108,9 @@ class QuranPdfRepository(context: Context) : Closeable {
      */
     suspend fun ensureInitialized(): Result<Int> = withContext(pdfDispatcher) {
         try {
-            if (pdfRenderer != null) {
-                return@withContext Result.success(pdfRenderer!!.pageCount)
+            val existingRenderer = pdfRenderer
+            if (existingRenderer != null) {
+                return@withContext Result.success(existingRenderer.pageCount)
             }
             copyAssetIfNeeded()
             val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -179,7 +180,8 @@ class QuranPdfRepository(context: Context) : Closeable {
             // Başka bir coroutine biz beklerken çizmiş olabilir
             getCachedPage(safePage, clampedWidth, nightMode)?.let { return@withContext it }
 
-            val initResult = if (pdfRenderer == null) ensureInitializedOnPdfThread() else Result.success(pdfRenderer!!.pageCount)
+            val existingRenderer = pdfRenderer
+            val initResult = if (existingRenderer == null) ensureInitializedOnPdfThread() else Result.success(existingRenderer.pageCount)
             if (initResult.isFailure) return@withContext null
 
             val renderer = pdfRenderer ?: return@withContext null
@@ -244,7 +246,8 @@ class QuranPdfRepository(context: Context) : Closeable {
 
     private fun ensureInitializedOnPdfThread(): Result<Int> {
         return try {
-            if (pdfRenderer != null) return Result.success(pdfRenderer!!.pageCount)
+            val existingRenderer = pdfRenderer
+            if (existingRenderer != null) return Result.success(existingRenderer.pageCount)
             copyAssetIfNeeded()
             val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(pfd)

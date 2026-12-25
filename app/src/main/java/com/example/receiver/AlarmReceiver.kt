@@ -1,10 +1,12 @@
 package com.example.receiver
 
+import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -264,6 +266,16 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        manager.notify(prayerName.hashCode(), builder.build())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            manager.notify(prayerName.hashCode(), builder.build())
+        } catch (se: SecurityException) {
+            Log.w("AlarmReceiver", "Missing notification permission for $prayerName", se)
+        }
     }
 }

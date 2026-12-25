@@ -183,7 +183,7 @@ fun DiyanetDistrictPickerSheet(
                         .testTag("city_dropdown_field"),
                     placeholder = {
                         Text(
-                            text = if (localSelectedCity != null) localSelectedCity!!.sehirAdi else "İl arayın veya seçin...",
+                            text = localSelectedCity?.sehirAdi ?: "İl arayın veya seçin...",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -292,7 +292,7 @@ fun DiyanetDistrictPickerSheet(
                         .testTag("district_dropdown_field"),
                     placeholder = {
                         Text(
-                            text = if (localSelectedDistrict != null) localSelectedDistrict!!.ilceAdi else "İlçe arayın veya seçin...",
+                            text = localSelectedDistrict?.ilceAdi ?: "İlçe arayın veya seçin...",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -397,7 +397,9 @@ fun DiyanetDistrictPickerSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Summary Card (Shows Diyanet ID and Confirmation)
-            if (localSelectedCity != null && localSelectedDistrict != null) {
+            val selectedCitySnapshot = localSelectedCity
+            val selectedDistrictSnapshot = localSelectedDistrict
+            if (selectedCitySnapshot != null && selectedDistrictSnapshot != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -427,7 +429,7 @@ fun DiyanetDistrictPickerSheet(
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "Diyanet ID: ${localSelectedDistrict!!.ilceID}",
+                                    text = "Diyanet ID: ${selectedDistrictSnapshot.ilceID}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -438,7 +440,7 @@ fun DiyanetDistrictPickerSheet(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "${localSelectedCity!!.sehirAdi} - ${localSelectedDistrict!!.ilceAdi}",
+                            text = "${selectedCitySnapshot.sehirAdi} - ${selectedDistrictSnapshot.ilceAdi}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -474,7 +476,7 @@ fun DiyanetDistrictPickerSheet(
                                     modifier = Modifier.size(14.dp).padding(top = 2.dp)
                                 )
                                 Text(
-                                    text = "30 Günlük resmi takvim doğrudan Diyanet ID (${localSelectedDistrict!!.ilceID}) kullanılarak Room DB'ye kaydedilecektir.",
+                                    text = "30 Günlük resmi takvim doğrudan Diyanet ID (${selectedDistrictSnapshot.ilceID}) kullanılarak Room DB'ye kaydedilecektir.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

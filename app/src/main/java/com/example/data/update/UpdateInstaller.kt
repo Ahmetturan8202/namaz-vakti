@@ -56,6 +56,8 @@ object UpdateInstaller {
     const val EXTRA_NOTES = "extra_notes"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val downloadLock = Any()
+    @Volatile
     private var downloadJob: Job? = null
     @Volatile
     private var activeCall: Call? = null
@@ -88,10 +90,26 @@ object UpdateInstaller {
     }
 
     private fun cancelActiveDownload() {
-        activeCall?.cancel()
-        activeCall = null
-        downloadJob?.cancel()
-        downloadJob = null
+        synchronized(downloadLock) {
+            activeCall?.cancel()
+            activeCall = null
+            downloadJob?.cancel()
+            downloadJob = null
+        }
+    }
+
+    internal fun hasSufficientStorage(
+        usableBytes: Long,
+        contentLength: Long,
+        minBufferBytes: Long = 16L * 1024L * 1024L
+    ): Boolean {
+        if (usableBytes <= 0L) return false
+        val requiredBytes = if (contentLength > 0L) {
+            contentLength + minBufferBytes
+        } else {
+            minBufferBytes
+        }
+        return usableBytes >= requiredBytes
     }
 
     fun canInstallPackages(context: Context): Boolean {
@@ -133,46 +151,50 @@ object UpdateInstaller {
             return
         }
 
-        cancelActiveDownload()
-        downloadJob = scope.launch {
-            try {
-                cleanupOldApks(appContext)
-                _flowState.value = UpdateFlowState.Downloading(info, 0f, 0L, -1L)
+        synchronized(downloadLock) {
+            activeCall?.cancel()
+            activeCall = null
+            downloadJob?.cancel()
+            downloadJob = scope.launch {
+                try {
+                    cleanupOldApks(appContext)
+                    _flowState.value = UpdateFlowState.Downloading(info, 0f, 0L, -1L)
 
-                val apkFile = downloadApk(appContext, info)
-                if (apkFile == null) {
+                    val apkFile = downloadApk(appContext, info)
+                    if (apkFile == null) {
+                        _flowState.value = UpdateFlowState.ErrorFallback(
+                            info = info,
+                            message = "APK indirilemedi. Tarayıcı üzerinden indirme açılıyor."
+                        )
+                        openBrowserFallback(appContext, info)
+                        return@launch
+                    }
+
+                    _flowState.value = UpdateFlowState.Verifying(info)
+                    val shaValid = verifyDownloadedApkOrDelete(apkFile, info.sha256)
+                    if (!shaValid) {
+                        _flowState.value = UpdateFlowState.ErrorFallback(
+                            info = info,
+                            message = "Dosya doğrulaması (SHA-256) başarısız oldu. İndirilen dosya silindi."
+                        )
+                        openBrowserFallback(appContext, info)
+                        return@launch
+                    }
+
+                    _flowState.value = UpdateFlowState.Installing(info)
+                    installWithPackageInstaller(appContext, apkFile, info)
+                } catch (_: CancellationException) {
+                    cleanupOldApks(appContext)
+                    _flowState.value = UpdateFlowState.Idle
+                } catch (e: Exception) {
+                    Log.w(TAG, "Update download/install failed, falling back to browser", e)
+                    cleanupOldApks(appContext)
                     _flowState.value = UpdateFlowState.ErrorFallback(
                         info = info,
-                        message = "APK indirilemedi. Tarayıcı üzerinden indirme açılıyor."
+                        message = "Kurulum başlatılamadı. Tarayıcı üzerinden indiriliyor."
                     )
                     openBrowserFallback(appContext, info)
-                    return@launch
                 }
-
-                _flowState.value = UpdateFlowState.Verifying(info)
-                val shaValid = verifyDownloadedApkOrDelete(apkFile, info.sha256)
-                if (!shaValid) {
-                    _flowState.value = UpdateFlowState.ErrorFallback(
-                        info = info,
-                        message = "Dosya doğrulaması (SHA-256) başarısız oldu. İndirilen dosya silindi."
-                    )
-                    openBrowserFallback(appContext, info)
-                    return@launch
-                }
-
-                _flowState.value = UpdateFlowState.Installing(info)
-                installWithPackageInstaller(appContext, apkFile, info)
-            } catch (_: CancellationException) {
-                cleanupOldApks(appContext)
-                _flowState.value = UpdateFlowState.Idle
-            } catch (e: Exception) {
-                Log.w(TAG, "Update download/install failed, falling back to browser", e)
-                cleanupOldApks(appContext)
-                _flowState.value = UpdateFlowState.ErrorFallback(
-                    info = info,
-                    message = "Kurulum başlatılamadı. Tarayıcı üzerinden indiriliyor."
-                )
-                openBrowserFallback(appContext, info)
             }
         }
     }
@@ -191,15 +213,22 @@ object UpdateInstaller {
             .build()
 
         val call = downloadClient.newCall(request)
-        activeCall = call
+        synchronized(downloadLock) {
+            activeCall = call
+        }
+        var expectedLength = -1L
+        var downloadedBytes = 0L
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     return null
                 }
                 val body = response.body ?: return null
-                val contentLength = body.contentLength()
-                var totalRead = 0L
+                expectedLength = body.contentLength()
+                if (!hasSufficientStorage(updatesDir.usableSpace, expectedLength)) {
+                    Log.w(TAG, "Insufficient storage for APK download (usable=${updatesDir.usableSpace}, contentLength=$expectedLength)")
+                    return null
+                }
 
                 body.byteStream().use { input ->
                     FileOutputStream(partFile).use { output ->
@@ -209,20 +238,20 @@ object UpdateInstaller {
                         while (input.read(buffer).also { read = it } != -1) {
                             currentCoroutineContext().ensureActive()
                             output.write(buffer, 0, read)
-                            totalRead += read
+                            downloadedBytes += read
                             val now = System.currentTimeMillis()
-                            if (now - lastReportTime >= 120L || (contentLength > 0 && totalRead >= contentLength)) {
+                            if (now - lastReportTime >= 120L || (expectedLength > 0 && downloadedBytes >= expectedLength)) {
                                 lastReportTime = now
-                                val progress = if (contentLength > 0L) {
-                                    (totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                val progress = if (expectedLength > 0L) {
+                                    (downloadedBytes.toFloat() / expectedLength.toFloat()).coerceIn(0f, 1f)
                                 } else {
                                     -1f
                                 }
                                 _flowState.value = UpdateFlowState.Downloading(
                                     info = info,
                                     progress = progress,
-                                    downloadedBytes = totalRead,
-                                    totalBytes = contentLength
+                                    downloadedBytes = downloadedBytes,
+                                    totalBytes = expectedLength
                                 )
                             }
                         }
@@ -237,8 +266,10 @@ object UpdateInstaller {
             if (partFile.exists()) partFile.delete()
             throw e
         } finally {
-            if (activeCall === call) {
-                activeCall = null
+            synchronized(downloadLock) {
+                if (activeCall === call) {
+                    activeCall = null
+                }
             }
         }
 
@@ -247,12 +278,24 @@ object UpdateInstaller {
             return null
         }
 
+        if (expectedLength > 0L && downloadedBytes < expectedLength) {
+            Log.w(TAG, "Truncated APK download ($downloadedBytes / $expectedLength bytes)")
+            partFile.delete()
+            return null
+        }
+
         return if (partFile.renameTo(finalFile)) {
             finalFile
         } else {
-            partFile.copyTo(finalFile, overwrite = true)
-            partFile.delete()
-            finalFile
+            try {
+                partFile.copyTo(finalFile, overwrite = true)
+                partFile.delete()
+                finalFile
+            } catch (e: Exception) {
+                if (finalFile.exists()) finalFile.delete()
+                if (partFile.exists()) partFile.delete()
+                throw e
+            }
         }
     }
 
@@ -281,32 +324,37 @@ object UpdateInstaller {
         }
 
         val sessionId = packageInstaller.createSession(params)
-        packageInstaller.openSession(sessionId).use { session ->
-            val apkSize = apkFile.length()
-            session.openWrite("base.apk", 0L, apkSize).use { out ->
-                apkFile.inputStream().use { input ->
-                    input.copyTo(out)
+        try {
+            packageInstaller.openSession(sessionId).use { session ->
+                val apkSize = apkFile.length()
+                session.openWrite("base.apk", 0L, apkSize).use { out ->
+                    apkFile.inputStream().use { input ->
+                        input.copyTo(out)
+                    }
+                    session.fsync(out)
                 }
-                session.fsync(out)
-            }
 
-            val resultIntent = Intent(context, UpdateInstallResultReceiver::class.java).apply {
-                action = ACTION_INSTALL_RESULT
-                putExtra(EXTRA_VERSION_CODE, info.versionCode)
-                putExtra(EXTRA_VERSION_NAME, info.versionName)
-                putExtra(EXTRA_APK_URL, info.apkUrl)
-                putExtra(EXTRA_SHA256, info.sha256)
-                putExtra(EXTRA_NOTES, info.notes)
+                val resultIntent = Intent(context, UpdateInstallResultReceiver::class.java).apply {
+                    action = ACTION_INSTALL_RESULT
+                    putExtra(EXTRA_VERSION_CODE, info.versionCode)
+                    putExtra(EXTRA_VERSION_NAME, info.versionName)
+                    putExtra(EXTRA_APK_URL, info.apkUrl)
+                    putExtra(EXTRA_SHA256, info.sha256)
+                    putExtra(EXTRA_NOTES, info.notes)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                val statusPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    resultIntent,
+                    flags
+                )
+                session.commit(statusPendingIntent.intentSender)
             }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-            val statusPendingIntent = PendingIntent.getBroadcast(
-                context,
-                sessionId,
-                resultIntent,
-                flags
-            )
-            session.commit(statusPendingIntent.intentSender)
+        } catch (e: Exception) {
+            runCatching { packageInstaller.abandonSession(sessionId) }
+            throw e
         }
     }
 

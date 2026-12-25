@@ -1,7 +1,12 @@
 package com.example.ui.components
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -41,10 +46,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,13 +142,65 @@ fun rememberResolvedMosqueBackground(
 }
 
 @Composable
+fun rememberIsNetworkMetered(): Boolean {
+    val context = LocalContext.current
+    var isMetered by remember(context) {
+        mutableStateOf(MosqueImageLoader.isActiveNetworkMetered(context))
+    }
+
+    LifecycleResumeEffect(context) {
+        isMetered = MosqueImageLoader.isActiveNetworkMetered(context)
+        onPauseOrDispose { }
+    }
+
+    DisposableEffect(context) {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return@DisposableEffect onDispose { }
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isMetered = MosqueImageLoader.isActiveNetworkMetered(context)
+            }
+
+            override fun onLost(network: Network) {
+                isMetered = MosqueImageLoader.isActiveNetworkMetered(context)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                isMetered = MosqueImageLoader.isActiveNetworkMetered(context)
+            }
+        }
+        val registered = runCatching {
+            cm.registerDefaultNetworkCallback(callback)
+        }.isSuccess
+        onDispose {
+            if (registered) {
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
+
+    return isMetered
+}
+
+@Composable
 fun MosquePhotoBackdropLayer(
     background: ResolvedMosqueBackground,
+    isPhotoLoaded: Boolean,
+    wifiOnly: Boolean,
     onPhotoLoadedChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val imageLoader = remember(context) { MosqueImageLoader.get(context) }
+    val latestBackground by rememberUpdatedState(background)
+    val latestOnPhotoLoadedChanged by rememberUpdatedState(onPhotoLoadedChanged)
+    val isMetered = rememberIsNetworkMetered()
+    val networkPolicy = MosqueImageLoader.networkCachePolicyFor(
+        wifiOnly = wifiOnly,
+        isNetworkMetered = isMetered
+    )
 
     Box(modifier = modifier) {
         AnimatedContent(
@@ -153,9 +212,11 @@ fun MosquePhotoBackdropLayer(
             label = "mosque_bg_crossfade",
             modifier = Modifier.fillMaxSize()
         ) { target ->
-            val request = remember(context, target.imageUrl) {
+            var targetLoaded by remember(target.imageUrl) { mutableStateOf(false) }
+            val request = remember(context, target.imageUrl, networkPolicy) {
                 ImageRequest.Builder(context)
                     .data(target.imageUrl)
+                    .networkCachePolicy(networkPolicy)
                     .crossfade(800)
                     .build()
             }
@@ -166,14 +227,24 @@ fun MosquePhotoBackdropLayer(
                     imageLoader = imageLoader,
                     contentDescription = "${target.mosqueName} fotoğrafı",
                     contentScale = ContentScale.Crop,
-                    onSuccess = { onPhotoLoadedChanged(true) },
-                    onError = { onPhotoLoadedChanged(false) },
+                    onSuccess = {
+                        targetLoaded = true
+                        if (target.imageUrl == latestBackground.imageUrl) {
+                            latestOnPhotoLoadedChanged(true)
+                        }
+                    },
+                    onError = {
+                        targetLoaded = false
+                        if (target.imageUrl == latestBackground.imageUrl) {
+                            latestOnPhotoLoadedChanged(false)
+                        }
+                    },
                     onLoading = { /* Keep previous loaded state until new result arrives */ },
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Yedek dönem kullanıldıysa uygun renk tonlaması
-                if (target.usedFallbackPeriod) {
+                // Yedek dönem kullanıldıysa uygun renk tonlaması (yalnızca fotoğraf yüklendiğinde)
+                if (targetLoaded && target.usedFallbackPeriod) {
                     val tintOverlay = when (target.requestedPeriod) {
                         MosquePhotoPeriod.DAWN -> Color(0xFF2B2A6E).copy(alpha = 0.42f)
                         MosquePhotoPeriod.SUNSET -> Color(0xFFC25819).copy(alpha = 0.34f)
@@ -191,19 +262,21 @@ fun MosquePhotoBackdropLayer(
             }
         }
 
-        // Üstte ve altta koyu gradyan perde (WCAG AA metin okunabilirliği)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.58f),
-                        0.45f to Color.Black.copy(alpha = 0.38f),
-                        0.78f to Color.Black.copy(alpha = 0.60f),
-                        1.0f to Color.Black.copy(alpha = 0.78f)
+        // Üstte ve altta koyu gradyan perde (yalnızca fotoğraf başarıyla yüklendiğinde)
+        if (isPhotoLoaded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.58f),
+                            0.45f to Color.Black.copy(alpha = 0.38f),
+                            0.78f to Color.Black.copy(alpha = 0.60f),
+                            1.0f to Color.Black.copy(alpha = 0.78f)
+                        )
                     )
-                )
-        )
+            )
+        }
     }
 }
 

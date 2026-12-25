@@ -102,6 +102,7 @@ import com.example.ui.components.coachMarkTarget
 import com.example.ui.components.formatSunriseOffsetDisplay
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -111,8 +112,10 @@ import com.example.data.local.MosqueBackgroundPreferences
 import com.example.data.local.MosqueImageLoader
 import com.example.data.local.ResolvedMosqueBackground
 import com.example.data.worker.MosqueBackgroundPrefetchScheduler
+import com.example.widget.WidgetUpdateHelper
 import com.example.ui.components.AppLogo
 import com.example.ui.components.MosqueAttributionBottomSheet
+import com.example.ui.components.rememberIsNetworkMetered
 import com.example.ui.components.rememberResolvedMosqueBackground
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ThemeMode
@@ -322,8 +325,23 @@ fun SettingsScreen(
                         view.performExpressiveTick()
                         MosqueBackgroundPreferences.setEnabled(context, enabled)
                         MosqueBackgroundPrefetchScheduler.syncDailyPrefetch(context, replaceExisting = true)
+                        WidgetUpdateHelper.updateAll(context)
                     },
                     modifier = Modifier.testTag("settings_mosque_bg_switch")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.Widgets,
+                    title = "Ana ekran kartlarında da göster",
+                    subtitle = "Ana ekran widget'larının arka planında da şehir camilerini kullan",
+                    checked = mosqueBgSettings.showOnWidgets,
+                    enabled = mosqueBgSettings.enabled,
+                    onCheckedChange = { showOnWidgets ->
+                        view.performExpressiveTick()
+                        MosqueBackgroundPreferences.setShowOnWidgets(context, showOnWidgets)
+                        WidgetUpdateHelper.updateAll(context)
+                    },
+                    modifier = Modifier.testTag("settings_mosque_bg_widgets_switch")
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
@@ -336,6 +354,7 @@ fun SettingsScreen(
                         view.performExpressiveTick()
                         MosqueBackgroundPreferences.setWifiOnly(context, wifiOnly)
                         MosqueBackgroundPrefetchScheduler.syncDailyPrefetch(context, replaceExisting = true)
+                        WidgetUpdateHelper.updateAll(context)
                     },
                     modifier = Modifier.testTag("settings_mosque_bg_wifi_switch")
                 )
@@ -343,6 +362,7 @@ fun SettingsScreen(
                     SettingsDivider()
                     MosqueBackgroundPreviewRow(
                         background = previewMosque,
+                        wifiOnly = mosqueBgSettings.wifiOnly,
                         onClick = { showMosqueAttributionSheet = true }
                     )
                 }
@@ -1140,11 +1160,17 @@ private fun MinuteChipsRow(
 @Composable
 private fun MosqueBackgroundPreviewRow(
     background: ResolvedMosqueBackground,
+    wifiOnly: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val imageLoader = remember(context) { MosqueImageLoader.get(context) }
+    val isMetered = rememberIsNetworkMetered()
+    val networkPolicy = MosqueImageLoader.networkCachePolicyFor(
+        wifiOnly = wifiOnly,
+        isNetworkMetered = isMetered
+    )
     val mosqueTitle = if (background.showCityInLabel) {
         "${background.mosqueName} · ${background.cityName}"
     } else {
@@ -1180,9 +1206,10 @@ private fun MosqueBackgroundPreviewRow(
                     modifier = Modifier.size(20.dp)
                 )
                 AsyncImage(
-                    model = remember(background.imageUrl, context) {
+                    model = remember(background.imageUrl, context, networkPolicy) {
                         ImageRequest.Builder(context)
                             .data(background.imageUrl)
+                            .networkCachePolicy(networkPolicy)
                             .crossfade(true)
                             .build()
                     },

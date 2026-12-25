@@ -10,10 +10,12 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.alarm.AlarmScheduler
+import com.example.alarm.SpecialReminderScheduler
 import com.example.data.local.AppDatabase
 import com.example.data.repository.PrayerRepository
 import com.example.geofence.PrayerTimeSilenceManager
 import com.example.widget.WidgetUpdateHelper
+import com.example.widget.scheduleActiveWidgetTickAlarms
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +61,8 @@ class PrayerTimesRefreshWorker(
                 if (anchorDay != null) {
                     AlarmScheduler.scheduleAllAlarms(applicationContext, anchorDay, settings, daysMap)
                     PrayerTimeSilenceManager.scheduleAllAlarms(applicationContext)
+                    SpecialReminderScheduler.scheduleAll(applicationContext)
+                    scheduleActiveWidgetTickAlarms(applicationContext, anchorDay)
                 }
                 WidgetUpdateHelper.updateAllSuspend(applicationContext)
                 Result.success()

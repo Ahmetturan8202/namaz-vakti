@@ -196,21 +196,17 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
             "Yatsı" to day.isha
         )
 
+        val tomorrowCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val tomorrowStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomorrowCal.time)
+        val tomorrowDay = runCatching { prayerDao.getDay(tomorrowStr) }.getOrNull()
+
         val now = Calendar.getInstance()
         val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        var nextName = "İmsak"
-        var nextTime = day.fajr
-        var diffMinutes = (1440 - currentMinutes) + toMinutesSafe(day.fajr)
-
-        for ((name, timeStr) in prayers) {
-            val mins = toMinutesSafe(timeStr)
-            if (mins > currentMinutes) {
-                nextName = name
-                nextTime = timeStr
-                diffMinutes = mins - currentMinutes
-                break
-            }
-        }
+        val (nextName, nextTime, diffMinutes) = resolveNextPrayerForWidget(
+            day = day,
+            tomorrowDay = tomorrowDay,
+            currentMinutes = currentMinutes
+        )
 
         val countdown = String.format(
             Locale.getDefault(),
@@ -242,6 +238,30 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
         )
     }
 
+internal fun resolveNextPrayerForWidget(
+    day: PrayerDayEntity,
+    tomorrowDay: PrayerDayEntity?,
+    currentMinutes: Int
+): Triple<String, String, Int> {
+    val prayers = listOf(
+        "İmsak" to day.fajr,
+        "Güneş" to day.sunrise,
+        "Öğle" to day.dhuhr,
+        "İkindi" to day.asr,
+        "Akşam" to day.maghrib,
+        "Yatsı" to day.isha
+    )
+    for ((name, timeStr) in prayers) {
+        val mins = toMinutesSafe(timeStr)
+        if (mins > currentMinutes) {
+            return Triple(name, timeStr, mins - currentMinutes)
+        }
+    }
+    val nextFajr = tomorrowDay?.fajr?.takeIf { it.isNotBlank() } ?: day.fajr
+    val diffMinutes = (1440 - currentMinutes) + toMinutesSafe(nextFajr)
+    return Triple("İmsak", nextFajr, diffMinutes)
+}
+
 private fun toMinutesSafe(timeStr: String): Int {
     return try {
         val parts = timeStr.trim().split(":")
@@ -250,6 +270,9 @@ private fun toMinutesSafe(timeStr: String): Int {
         0
     }
 }
+
+internal const val ACTION_UTILITY_MOSQUE_TICK = "com.example.widget.UTILITY_MOSQUE_TICK"
+private const val REQUEST_CODE_UTILITY_MOSQUE_TICK = 2301
 
 internal fun scheduleActiveWidgetTickAlarms(
     context: Context,
@@ -276,8 +299,148 @@ internal fun scheduleActiveWidgetTickAlarms(
                 action = action,
                 day = day
             )
+        } else {
+            cancelWidgetTickAlarm(
+                context = appContext,
+                receiverClass = providerClass,
+                requestCode = requestCode,
+                action = action
+            )
         }
     }
+
+    val utilityProviders = listOf(
+        QuickSilenceWidgetProvider::class.java,
+        MiniSilenceWidgetProvider::class.java,
+        KuranWidgetProvider::class.java
+    )
+    val hasPlacedUtilityWidgets = utilityProviders.any { providerClass ->
+        runCatching {
+            appWidgetManager?.getAppWidgetIds(ComponentName(appContext, providerClass))?.isNotEmpty() == true
+        }.getOrDefault(false)
+    }
+    if (hasPlacedUtilityWidgets || triggeredAction == ACTION_UTILITY_MOSQUE_TICK) {
+        scheduleUtilityPeriodBoundaryAlarm(appContext, day)
+    } else {
+        cancelWidgetTickAlarm(
+            context = appContext,
+            receiverClass = WidgetTickReceiver::class.java,
+            requestCode = REQUEST_CODE_UTILITY_MOSQUE_TICK,
+            action = ACTION_UTILITY_MOSQUE_TICK
+        )
+    }
+}
+
+internal fun scheduleUtilityPeriodBoundaryAlarm(
+    context: Context,
+    day: PrayerDayEntity?
+) {
+    scheduleWidgetAlarmInternal(
+        context = context,
+        requestCode = REQUEST_CODE_UTILITY_MOSQUE_TICK,
+        action = ACTION_UTILITY_MOSQUE_TICK,
+        day = day,
+        includeQuarterHourTicks = false
+    )
+}
+
+internal fun resolveNextMosquePeriodBoundaryMillis(
+    day: PrayerDayEntity?,
+    nowMillis: Long = System.currentTimeMillis()
+): Long {
+    val nextMidnightMillis = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    if (day == null) return nextMidnightMillis
+
+    fun todayMillisFor(timeStr: String): Long? {
+        val parts = timeStr.trim().split(":")
+        if (parts.size < 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].substringBefore(" ").toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, h)
+            set(Calendar.MINUTE, m)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    val candidates = mutableListOf(nextMidnightMillis)
+    val imsak = todayMillisFor(day.fajr)
+    val gunes = todayMillisFor(day.sunrise)
+    val ikindi = todayMillisFor(day.asr)
+    val aksam = todayMillisFor(day.maghrib)
+    val yatsi = todayMillisFor(day.isha)
+
+    imsak?.let { candidates.add(it) }
+    gunes?.let { candidates.add(it) }
+    if (aksam != null) {
+        val fortyFiveMinMs = 45L * 60_000L
+        val fortyMinMs = 40L * 60_000L
+        val sunsetStart = (aksam - fortyFiveMinMs).let { candidate ->
+            if (ikindi != null && candidate < ikindi) ikindi else candidate
+        }
+        val sunsetEnd = (aksam + fortyMinMs).let { candidate ->
+            if (yatsi != null && candidate > yatsi) yatsi else candidate
+        }
+        candidates.add(sunsetStart)
+        candidates.add(sunsetEnd)
+    }
+
+    return candidates.filter { it > nowMillis }.minOrNull() ?: nextMidnightMillis
+}
+
+internal fun resolveNextWidgetTriggerMillis(
+    day: PrayerDayEntity?,
+    nowMillis: Long = System.currentTimeMillis(),
+    includeQuarterHourTicks: Boolean = true
+): Long {
+    val periodOrMidnightMillis = resolveNextMosquePeriodBoundaryMillis(day, nowMillis)
+    if (!includeQuarterHourTicks) {
+        return periodOrMidnightMillis
+    }
+
+    val nextQuarterHourMillis = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        val currentMinute = get(Calendar.MINUTE)
+        val remainder = currentMinute % 15
+        val addMinutes = if (remainder == 0) 15 else (15 - remainder)
+        add(Calendar.MINUTE, addMinutes)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    val candidates = mutableListOf(nextQuarterHourMillis, periodOrMidnightMillis)
+    if (day != null) {
+        val prayers = listOf(day.fajr, day.sunrise, day.dhuhr, day.asr, day.maghrib, day.isha)
+        for (timeStr in prayers) {
+            val parts = timeStr.trim().split(":")
+            if (parts.size >= 2) {
+                val pCal = Calendar.getInstance().apply {
+                    timeInMillis = nowMillis
+                    set(Calendar.HOUR_OF_DAY, parts[0].toIntOrNull() ?: 0)
+                    set(Calendar.MINUTE, parts[1].substringBefore(" ").toIntOrNull() ?: 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (pCal.timeInMillis > nowMillis) {
+                    candidates.add(pCal.timeInMillis)
+                    break
+                }
+            }
+        }
+    }
+
+    return candidates.filter { it > nowMillis }.minOrNull() ?: nextQuarterHourMillis
 }
 
 internal fun scheduleQuarterHourOrPrayerAlarm(
@@ -286,6 +449,22 @@ internal fun scheduleQuarterHourOrPrayerAlarm(
     requestCode: Int,
     action: String,
     day: PrayerDayEntity?
+) {
+    scheduleWidgetAlarmInternal(
+        context = context,
+        requestCode = requestCode,
+        action = action,
+        day = day,
+        includeQuarterHourTicks = true
+    )
+}
+
+private fun scheduleWidgetAlarmInternal(
+    context: Context,
+    requestCode: Int,
+    action: String,
+    day: PrayerDayEntity?,
+    includeQuarterHourTicks: Boolean
 ) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val intent = Intent(context, WidgetTickReceiver::class.java).apply {
@@ -299,58 +478,11 @@ internal fun scheduleQuarterHourOrPrayerAlarm(
     )
 
     val now = System.currentTimeMillis()
-    val quarterCal = Calendar.getInstance().apply {
-        val currentMinute = get(Calendar.MINUTE)
-        val remainder = currentMinute % 15
-        val addMinutes = if (remainder == 0) 15 else (15 - remainder)
-        add(Calendar.MINUTE, addMinutes)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val nextQuarterHourMillis = quarterCal.timeInMillis
-
-    var nextPrayerTimestamp: Long? = null
-    if (day != null) {
-        val prayers = listOf(day.fajr, day.sunrise, day.dhuhr, day.asr, day.maghrib, day.isha)
-        for (timeStr in prayers) {
-            val parts = timeStr.trim().split(":")
-            if (parts.size >= 2) {
-                val pCal = Calendar.getInstance().apply {
-                    set(Calendar.HOUR_OF_DAY, parts[0].toIntOrNull() ?: 0)
-                    set(Calendar.MINUTE, parts[1].toIntOrNull() ?: 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                if (pCal.timeInMillis > now) {
-                    nextPrayerTimestamp = pCal.timeInMillis
-                    break
-                }
-            }
-        }
-        if (nextPrayerTimestamp == null) {
-            val parts = day.fajr.trim().split(":")
-            if (parts.size >= 2) {
-                val pCal = Calendar.getInstance().apply {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                    set(Calendar.HOUR_OF_DAY, parts[0].toIntOrNull() ?: 0)
-                    set(Calendar.MINUTE, parts[1].toIntOrNull() ?: 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                nextPrayerTimestamp = pCal.timeInMillis
-            }
-        }
-    }
-
-    val triggerAtMillis = if (
-        nextPrayerTimestamp != null &&
-        nextPrayerTimestamp > now &&
-        nextPrayerTimestamp < nextQuarterHourMillis
-    ) {
-        nextPrayerTimestamp
-    } else {
-        nextQuarterHourMillis
-    }
+    val triggerAtMillis = resolveNextWidgetTriggerMillis(
+        day = day,
+        nowMillis = now,
+        includeQuarterHourTicks = includeQuarterHourTicks
+    )
 
     try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

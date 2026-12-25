@@ -20,6 +20,7 @@ import com.example.data.local.MosqueBackgroundPreferences
 import com.example.data.local.MosqueBackgroundRepository
 import com.example.data.local.MosqueImageLoader
 import com.example.data.repository.PrayerRepository
+import com.example.widget.WidgetUpdateHelper
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -88,6 +89,12 @@ class MosqueBackgroundPrefetchWorker(
                 } else if (outcome is SuccessResult) {
                     // Başarıyla disk önbelleğine alındı
                 }
+            }
+
+            runCatching {
+                WidgetUpdateHelper.updateAllSuspend(applicationContext)
+            }.onFailure {
+                Log.w(TAG, "Failed refreshing widgets after mosque prefetch", it)
             }
 
             if (hadFailure && attemptNumber < MAX_ATTEMPTS_PER_DAY) {

@@ -38,6 +38,7 @@ import java.text.SimpleDateFormat
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -639,7 +640,8 @@ class PrayerRepository(
         fun currentDateFlow(
             nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
             delayFn: suspend (Long) -> Unit = { delay(it) },
-            maxEmissions: Int = Int.MAX_VALUE
+            maxEmissions: Int = Int.MAX_VALUE,
+            zoneId: ZoneId = ZoneId.systemDefault()
         ): Flow<String> = flow {
             var emissions = 0
             while (emissions < maxEmissions) {
@@ -647,8 +649,9 @@ class PrayerRepository(
                 emit(now.toLocalDate().toString())
                 emissions++
                 if (emissions >= maxEmissions) break
-                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
-                val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L) + 250L
+                val nowZoned = now.atZone(zoneId)
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zoneId)
+                val millisUntilMidnight = Duration.between(nowZoned, nextMidnight).toMillis().coerceAtLeast(1_000L) + 250L
                 delayFn(millisUntilMidnight)
             }
         }

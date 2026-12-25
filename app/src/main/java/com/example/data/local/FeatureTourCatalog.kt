@@ -226,6 +226,17 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_HERO_COUNTDOWN_CARD,
             coachMarkTitle = "Yeni Logo ve Tasarım",
             coachMarkMessage = "Yeni vektör logo, açık/koyu tema uyumlu renkler ve tüm ekranlarda yenilenmiş Material 3 tasarımı hazır."
+        ),
+        // v110 — Ana Ekran Widget'larında Cami Fotoğrafları
+        FeatureTourEntry(
+            id = "mosque_widget_background_v110",
+            versionCode = 110,
+            title = "Ana ekran kartlarında da şehrinizin camileri",
+            description = "Ana ekran widget'larınızda da vakte göre değişen şehrinizin cami fotoğrafları arka plan olarak gösterilir.",
+            targetScreen = FeatureTourTargetScreen.WIDGET_GUIDE,
+            targetKey = ANCHOR_HERO_COUNTDOWN_CARD,
+            coachMarkTitle = "Ana ekran kartlarında da şehrinizin camileri",
+            coachMarkMessage = "Ayarlar > Görünüm bölümünden ana ekran widget'ları için cami fotoğrafı arka planını yönetebilirsiniz."
         )
     )
 

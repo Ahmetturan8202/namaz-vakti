@@ -88,9 +88,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.FeatureTourCatalog
 import com.example.data.local.HomeCardId
 import com.example.data.local.HomeCardsConfig
+import com.example.data.local.MosqueBackgroundPreferences
 import com.example.data.local.QuranDailyProgress
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.geofence.SilenceController
@@ -355,6 +357,7 @@ fun HeroNextPrayerCard(
     }
 
     val mosqueBackground = rememberResolvedMosqueBackground(today = today, cityName = cityName)
+    val mosqueBgPrefs by MosqueBackgroundPreferences.settings.collectAsStateWithLifecycle()
     var isPhotoLoaded by remember { mutableStateOf(false) }
     var showAttributionSheet by remember { mutableStateOf(false) }
 
@@ -452,6 +455,8 @@ fun HeroNextPrayerCard(
             if (mosqueBackground != null) {
                 MosquePhotoBackdropLayer(
                     background = mosqueBackground,
+                    isPhotoLoaded = isPhotoLoaded,
+                    wifiOnly = mosqueBgPrefs.wifiOnly,
                     onPhotoLoadedChanged = { loaded -> isPhotoLoaded = loaded },
                     modifier = Modifier.matchParentSize()
                 )

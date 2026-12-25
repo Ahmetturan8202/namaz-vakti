@@ -268,6 +268,13 @@ object AlarmScheduler {
         try {
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
             Log.d("AlarmScheduler", "Aggressive Fajr Alarm scheduled for: ${calendar.time} ($minutesBefore mins before sunrise $targetSunriseTime)")
+        } catch (se: SecurityException) {
+            Log.w("AlarmScheduler", "Exact alarm permission missing for aggressive alarm; using inexact fallback", se)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
+            }
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "Failed to schedule aggressive alarm", e)
         }
@@ -337,6 +344,13 @@ object AlarmScheduler {
         try {
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
             Log.d("AlarmScheduler", "Prayer alarm for $name scheduled for: ${calendar.time} (time=$targetTimeStr)")
+        } catch (se: SecurityException) {
+            Log.w("AlarmScheduler", "Exact alarm permission missing for $name; using inexact fallback", se)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
+            }
         } catch (e: Exception) {
             Log.e("AlarmScheduler", "Failed to set prayer alarm for $name", e)
         }
@@ -376,8 +390,12 @@ object AlarmScheduler {
 
     private fun parseDateOnly(dateStr: String): Calendar? {
         return try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val date = sdf.parse(dateStr) ?: return null
+            val cleanDate = dateStr.trim()
+            if (!Regex("""^\d{4}-\d{2}-\d{2}$""").matches(cleanDate)) return null
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                isLenient = false
+            }
+            val date = sdf.parse(cleanDate) ?: return null
             Calendar.getInstance().apply {
                 time = date
                 set(Calendar.HOUR_OF_DAY, 0)
@@ -422,8 +440,15 @@ object AlarmScheduler {
 
     fun parseDateTime(dateStr: String, timeStr: String): Calendar? {
         return try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-            val date = sdf.parse("$dateStr $timeStr") ?: return null
+            val cleanDate = dateStr.trim()
+            val cleanTime = timeStr.trim().substringBefore(" ")
+            if (!Regex("""^\d{4}-\d{2}-\d{2}$""").matches(cleanDate)) return null
+            if (!Regex("""^\d{1,2}:\d{2}$""").matches(cleanTime)) return null
+            val normalizedTime = if (cleanTime.indexOf(':') == 1) "0$cleanTime" else cleanTime
+            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
+                isLenient = false
+            }
+            val date = sdf.parse("$cleanDate $normalizedTime") ?: return null
             Calendar.getInstance().apply {
                 time = date
                 set(Calendar.SECOND, 0)
@@ -503,6 +528,21 @@ object AlarmScheduler {
                     )
                 }
                 Log.d("AlarmScheduler", "Mosque Mode Preparation for $name scheduled for: ${calendar.time} ($prepMinutes min before prayer)")
+            } catch (se: SecurityException) {
+                Log.w("AlarmScheduler", "Exact alarm permission missing for Mosque Mode $name; using inexact fallback", se)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        calendar.timeInMillis,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.set(
+                        AlarmManager.RTC_WAKEUP,
+                        calendar.timeInMillis,
+                        pendingIntent
+                    )
+                }
             } catch (e: Exception) {
                 Log.e("AlarmScheduler", "Failed to schedule Mosque Mode preparation alarm for $name", e)
             }

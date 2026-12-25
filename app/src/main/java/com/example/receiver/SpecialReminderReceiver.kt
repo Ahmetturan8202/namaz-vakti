@@ -1,14 +1,17 @@
 package com.example.receiver
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.alarm.SpecialReminderScheduler
 import com.example.data.local.RamadanHelper
@@ -33,6 +36,14 @@ class SpecialReminderReceiver : BroadcastReceiver() {
         private const val NOTIF_ID_THURSDAY_KEHF = 72004
 
         private const val TAG = "SpecialReminderReceiver"
+
+        private fun canPostNotifications(context: Context): Boolean {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+        }
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -88,6 +99,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showSahurNotification(context: Context, minutesBefore: Int) {
+        if (!canPostNotifications(context)) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val safeMin = if (minutesBefore > 0) minutesBefore else RamadanHelper.DEFAULT_SAHUR_MINUTES_BEFORE
 
@@ -104,7 +116,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
         val text = "İmsak vaktine $safeMin dakika kaldı. Sahura kalkmayı ve niyet etmeyi unutmayın."
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RAMADAN)
             .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
-            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
+            .setColor(ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Sahur Vakti Yaklaşıyor")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -113,10 +125,12 @@ class SpecialReminderReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .build()
 
-        manager.notify(NOTIF_ID_SAHUR, notification)
+        runCatching { manager.notify(NOTIF_ID_SAHUR, notification) }
+            .onFailure { Log.w(TAG, "Failed to post sahur notification", it) }
     }
 
     private fun showIftarNotification(context: Context) {
+        if (!canPostNotifications(context)) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -132,7 +146,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
         val duaText = "${RamadanHelper.IFTAR_DUA_TR}\n${RamadanHelper.IFTAR_DUA_MEANING}"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RAMADAN)
             .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
-            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
+            .setColor(ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle(RamadanHelper.IFTAR_NOTIFICATION_TITLE)
             .setContentText(RamadanHelper.IFTAR_DUA_TR)
             .setStyle(NotificationCompat.BigTextStyle().bigText(duaText))
@@ -141,10 +155,12 @@ class SpecialReminderReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .build()
 
-        manager.notify(NOTIF_ID_IFTAR, notification)
+        runCatching { manager.notify(NOTIF_ID_IFTAR, notification) }
+            .onFailure { Log.w(TAG, "Failed to post iftar notification", it) }
     }
 
     private fun showFridayNotification(context: Context, minutesBefore: Int) {
+        if (!canPostNotifications(context)) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val safeMin = if (minutesBefore > 0) minutesBefore else RamadanHelper.DEFAULT_FRIDAY_MINUTES_BEFORE
 
@@ -161,7 +177,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
         val text = "Öğle (Cuma) namazına $safeMin dakika kaldı. Hayırlı cumalar!"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_FRIDAY)
             .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
-            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
+            .setColor(ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Cuma namazı yaklaşıyor")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -170,10 +186,12 @@ class SpecialReminderReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .build()
 
-        manager.notify(NOTIF_ID_FRIDAY, notification)
+        runCatching { manager.notify(NOTIF_ID_FRIDAY, notification) }
+            .onFailure { Log.w(TAG, "Failed to post Friday notification", it) }
     }
 
     private fun showThursdayKehfNotification(context: Context) {
+        if (!canPostNotifications(context)) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
         val kehfPage = RamadanHelper.resolveKehfStartMushafPage()
@@ -190,7 +208,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_FRIDAY)
             .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
-            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
+            .setColor(ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Cuma gecesi: Kehf suresi okumayı unutmayın")
             .setContentText("Kehf suresini açmak için dokunun.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -198,6 +216,7 @@ class SpecialReminderReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .build()
 
-        manager.notify(NOTIF_ID_THURSDAY_KEHF, notification)
+        runCatching { manager.notify(NOTIF_ID_THURSDAY_KEHF, notification) }
+            .onFailure { Log.w(TAG, "Failed to post Thursday Kehf notification", it) }
     }
 }
