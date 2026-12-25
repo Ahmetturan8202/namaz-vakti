@@ -254,7 +254,13 @@ fun OnboardingOverlay(
                                 icon = Icons.Outlined.LocationOn,
                                 title = "Hoş Geldiniz",
                                 description = "Diyanet uyumlu namaz vakitleri için konum izni verin veya il ve ilçenizi manuel seçin.",
-                                testTag = "onboarding_page_0"
+                                testTag = "onboarding_page_0",
+                                customBadge = {
+                                    AppLogo(
+                                        size = 96.dp,
+                                        shape = RoundedCornerShape(AppDimens.CardRadius)
+                                    )
+                                }
                             ) {
                                 PermissionActionCard(
                                     granted = locationGranted,
@@ -570,6 +576,7 @@ private fun OnboardingPageContent(
     title: String,
     description: String,
     testTag: String,
+    customBadge: (@Composable () -> Unit)? = null,
     extras: @Composable () -> Unit
 ) {
     val badgeShape = remember(polygon) { RoundedPolygonShape(polygon) }
@@ -582,19 +589,23 @@ private fun OnboardingPageContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceMD)
     ) {
-        Box(
-            modifier = Modifier
-                .size(136.dp)
-                .clip(badgeShape)
-                .background(accentColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconColor,
-                modifier = Modifier.size(62.dp)
-            )
+        if (customBadge != null) {
+            customBadge()
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(136.dp)
+                    .clip(badgeShape)
+                    .background(accentColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(62.dp)
+                )
+            }
         }
 
         Column(
@@ -696,7 +707,7 @@ private fun FeatureHighlightPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()

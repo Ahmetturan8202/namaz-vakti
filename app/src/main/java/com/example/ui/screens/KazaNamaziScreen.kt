@@ -265,7 +265,7 @@ private fun KazaSummaryHeroCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(AppDimens.CardRadius),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
@@ -341,7 +341,7 @@ private fun KazaPrayerRowCard(
     onIncrement: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
@@ -373,7 +373,7 @@ private fun KazaPrayerRowCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                     color = if (remainingCount > 0) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
@@ -484,7 +484,7 @@ private fun KazaCalculatorDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(AppDimens.CardRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
@@ -558,7 +558,7 @@ private fun KazaCalculatorDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                     modifier = Modifier.fillMaxWidth()
                 ) {

@@ -128,21 +128,9 @@ object AppDimens {
     val ControlRadius = 24.dp
     val PillRadius = 50.dp
     val ChipRadius = 16.dp
+    val SmallRadius = 12.dp
     val GlassBarRadius = 30.dp
     val FloatingBottomBarSpace = 104.dp
     val MinTouchTarget = 48.dp
 }
 
-// Legacy aliases retained ONLY for untouched alarm overlay activities (e.g. PrayerPopupActivity)
-@Deprecated("Use MaterialTheme.colorScheme.primary")
-val FrostedOrange = DarkPrimary
-@Deprecated("Use MaterialTheme.colorScheme.primary")
-val FrostedAmber = DarkPrimary
-@Deprecated("Use MaterialTheme.colorScheme.primary")
-val FrostedGold = DarkPrimary
-@Deprecated("Use MaterialTheme.colorScheme.primary")
-val FrostedEmerald = DarkPrimary
-@Deprecated("Use MaterialTheme.colorScheme.onSurfaceVariant")
-val FrostedTextSecondary = DarkOnSurfaceVariant
-@Deprecated("Use MaterialTheme.colorScheme.onSurfaceVariant")
-val FrostedTextMuted = DarkOnSurfaceVariant

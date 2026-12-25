@@ -388,7 +388,7 @@ fun MosqueModeScreen(
                                             )
                                         }
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(AppDimens.SmallRadius),
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                                         ) {
@@ -469,7 +469,7 @@ fun MosqueModeScreen(
                                             )
                                         }
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(AppDimens.SmallRadius),
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                                         ) {
@@ -572,7 +572,7 @@ fun MosqueModeScreen(
                                             if (mosques.isNotEmpty()) {
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(AppDimens.SmallRadius),
                                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                                                 ) {
                                                     Text(
@@ -629,7 +629,7 @@ fun MosqueModeScreen(
                         }
                     }
 
-                    // "📍 Şu An Bulunduğum Yeri Cami Olarak Kaydet" Hızlı Seçenek
+                    // "Şu An Bulunduğum Yeri Cami Olarak Kaydet" Hızlı Seçenek
                     item {
                         OutlinedButton(
                             onClick = {
@@ -655,9 +655,8 @@ fun MosqueModeScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "📍 Şu An Bulunduğum Yeri Cami Olarak Kaydet",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "Şu An Bulunduğum Yeri Cami Olarak Kaydet",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -871,7 +870,7 @@ fun RealMosqueDiscoveryBottomSheet(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(AppDimens.ChipRadius),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
@@ -1027,7 +1026,7 @@ fun RealMosqueSearchResultCard(
     onAdd: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, if (isAlreadyAdded) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
@@ -1263,7 +1262,7 @@ fun PermissionStepRow(
             Button(
                 onClick = onClick,
                 enabled = isClickable,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(AppDimens.SmallRadius),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh

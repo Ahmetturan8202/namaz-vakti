@@ -302,7 +302,7 @@ fun CoachMarkSpotlightOverlay(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(AppDimens.CardRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
             shadowElevation = 10.dp,

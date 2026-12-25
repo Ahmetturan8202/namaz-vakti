@@ -23,7 +23,8 @@
             android:background="@drawable/bg_notif_icon_circle"
             android:contentDescription="Uygulama İkonu"
             android:padding="6dp"
-            android:src="@drawable/ic_stat_prayer" />
+            android:src="@drawable/ic_stat_crescent"
+            android:tint="@color/notif_icon_tint" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -40,7 +41,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="Sıradaki: "
-                android:textColor="#C8D2E3"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:textStyle="normal" />
 
@@ -52,7 +53,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="İKİNDİ"
-                android:textColor="#F4C768"
+                android:textColor="@color/notif_accent"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -65,7 +66,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="• İstanbul"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_muted"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -85,7 +86,8 @@
                 android:layout_height="12dp"
                 android:layout_marginEnd="5dp"
                 android:contentDescription="Saat"
-                android:src="@drawable/ic_widget_clock" />
+                android:src="@drawable/ic_widget_clock"
+                android:tint="@color/notif_accent" />
 
             <Chronometer
                 android:id="@+id/notif_expanded_countdown"
@@ -95,7 +97,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="02:25:13"
-                android:textColor="#F4C768"
+                android:textColor="@color/notif_accent"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -106,10 +108,10 @@
         android:layout_height="1dp"
         android:layout_marginTop="10dp"
         android:layout_marginBottom="10dp"
-        android:background="#22FFFFFF"
+        android:background="@color/surface_divider"
         android:contentDescription="@null" />
 
-    <!-- 2. ALT BÖLÜM: 6 Vakit Eşit Dağılım -->
+    <!-- 2. ALT BÖLÜM: 6 Vakit Eşit Dağılım (min 11sp) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -138,8 +140,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="İmsak"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_fajr"
@@ -147,7 +149,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -155,7 +157,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="05:01"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -181,8 +183,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="Güneş"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_sunrise"
@@ -190,7 +192,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -198,7 +200,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="06:30"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -224,8 +226,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="Öğle"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_dhuhr"
@@ -233,7 +235,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -241,7 +243,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="13:09"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -267,8 +269,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="İkindi"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_asr"
@@ -276,7 +278,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -284,7 +286,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="16:46"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -310,8 +312,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="Akşam"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_maghrib"
@@ -319,7 +321,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -327,7 +329,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="19:38"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -352,8 +354,8 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="Yatsı"
-                android:textColor="#AEB8C8"
-                android:textSize="10sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/notif_time_isha"
@@ -361,7 +363,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
@@ -369,7 +371,7 @@
                 android:maxLines="1"
                 android:singleLine="true"
                 android:text="21:01"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>

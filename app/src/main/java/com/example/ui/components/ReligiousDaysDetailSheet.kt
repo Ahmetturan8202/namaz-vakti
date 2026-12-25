@@ -255,7 +255,7 @@ fun ReligiousDayDetailSheet(
                     val badgeFg = if (isDark) palette.timelineBadgeFgDark else palette.timelineBadgeFgLight
 
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(AppDimens.ControlRadius),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
@@ -325,7 +325,7 @@ fun ReligiousDayDetailSheet(
 
                 // Anlam ve Önemi
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(AppDimens.ControlRadius),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -349,7 +349,7 @@ fun ReligiousDayDetailSheet(
 
                 // Tavsiye Edilen İbadetler (madde madde)
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(AppDimens.ControlRadius),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()

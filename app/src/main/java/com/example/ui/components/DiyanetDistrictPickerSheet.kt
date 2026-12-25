@@ -207,7 +207,7 @@ fun DiyanetDistrictPickerSheet(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(AppDimens.ChipRadius)
                 )
 
                 ExposedDropdownMenu(
@@ -319,7 +319,7 @@ fun DiyanetDistrictPickerSheet(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(AppDimens.ChipRadius)
                 )
 
                 ExposedDropdownMenu(
@@ -369,7 +369,7 @@ fun DiyanetDistrictPickerSheet(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(RoundedCornerShape(AppDimens.SmallRadius))
                                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
@@ -421,9 +421,9 @@ fun DiyanetDistrictPickerSheet(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(AppDimens.SmallRadius))
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(AppDimens.SmallRadius))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -446,12 +446,40 @@ fun DiyanetDistrictPickerSheet(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        Text(
-                            text = "✓ Hesaplama Metodu: Diyanet İşleri Başkanlığı (18° İmsak, 17° Yatsı)\n✓ 30 Günlük resmi takvim doğrudan Diyanet ID (${localSelectedDistrict!!.ilceID}) kullanılarak Room DB'ye kaydedilecektir.",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp).padding(top = 2.dp)
+                                )
+                                Text(
+                                    text = "Hesaplama Metodu: Diyanet İşleri Başkanlığı (18° İmsak, 17° Yatsı)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp).padding(top = 2.dp)
+                                )
+                                Text(
+                                    text = "30 Günlük resmi takvim doğrudan Diyanet ID (${localSelectedDistrict!!.ilceID}) kullanılarak Room DB'ye kaydedilecektir.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 

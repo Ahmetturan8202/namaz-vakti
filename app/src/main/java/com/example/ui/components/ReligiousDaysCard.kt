@@ -700,7 +700,7 @@ private fun ReligiousTimelineRow(
         Spacer(modifier = Modifier.width(6.dp))
 
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(AppDimens.ControlRadius),
             colors = CardDefaults.cardColors(
                 containerColor = if (isToday) {
                     badgeBg.copy(alpha = if (isDark) 0.65f else 0.72f)
@@ -714,7 +714,7 @@ private fun ReligiousTimelineRow(
             ),
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(AppDimens.ControlRadius))
                 .clickable(role = Role.Button, onClick = onClick)
                 .testTag("religious_day_item_${entry.key}")
         ) {
@@ -727,7 +727,7 @@ private fun ReligiousTimelineRow(
             ) {
                 // Sol büyük gün sayısı + kısa ay
                 Surface(
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                     color = if (isPast) {
                         MaterialTheme.colorScheme.surfaceContainer
                     } else {

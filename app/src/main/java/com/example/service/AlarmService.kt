@@ -184,7 +184,8 @@ class AlarmService : Service() {
 
     private fun buildSafeFallbackNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, com.example.R.color.brand_primary))
             .setContentTitle("Sabah Namazı Alarmı")
             .setContentText("Alarm hazırlanıyor...")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -495,7 +496,8 @@ class AlarmService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, com.example.R.color.brand_primary))
             .setContentTitle(prayerName)
             .setContentText(contentText)
             .setPriority(NotificationCompat.PRIORITY_MAX)

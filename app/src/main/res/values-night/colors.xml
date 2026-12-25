@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand colors (Dark theme) -->
+    <color name="brand_primary">#FFE8B24A</color>
+    <color name="brand_primary_dark">#FFC98E23</color>
+    <color name="brand_primary_container">#FF33260F</color>
+
+    <!-- Adaptive dark surface tokens for notifications & widgets -->
+    <color name="surface_bg">#FF0B1120</color>
+    <color name="surface_card">#FF111A2C</color>
+    <color name="surface_card_elevated">#FF1A2640</color>
+    <color name="surface_card_border">#FF263349</color>
+    <color name="surface_divider">#26FFFFFF</color>
+    <color name="text_primary">#FFF1F5F9</color>
+    <color name="text_secondary">#FFAEB8C8</color>
+    <color name="text_muted">#FF8C9BB2</color>
+    <color name="notif_bg_start">#FF17233B</color>
+    <color name="notif_bg_end">#FF0F172A</color>
+    <color name="notif_stroke">#38E8B24A</color>
+    <color name="notif_accent">#FFE8B24A</color>
+    <color name="notif_pill_bg">#24E8B24A</color>
+    <color name="notif_pill_stroke">#59E8B24A</color>
+    <color name="notif_slot_bg">#14FFFFFF</color>
+    <color name="notif_slot_stroke">#24FFFFFF</color>
+    <color name="notif_icon_tint">#FF231700</color>
+    <color name="notif_separator">#FF64748B</color>
+
+    <color name="splash_background">#FF0B1120</color>
+</resources>

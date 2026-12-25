@@ -364,7 +364,7 @@ fun HomeCardsEditorSheet(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(AppDimens.ControlRadius),
                     color = if (isDragging) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {

@@ -527,7 +527,7 @@ private fun ModeOptionCard(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
         ),
@@ -572,7 +572,7 @@ private fun SoundRowItem(
 ) {
     Card(
         onClick = onSelect,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else MaterialTheme.colorScheme.surfaceContainer

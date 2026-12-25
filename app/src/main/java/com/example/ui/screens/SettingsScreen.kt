@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,6 +101,19 @@ import com.example.ui.components.SettingsUpdatesGroup
 import com.example.ui.components.coachMarkTarget
 import com.example.ui.components.formatSunriseOffsetDisplay
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.local.MosqueBackgroundPreferences
+import com.example.data.local.MosqueImageLoader
+import com.example.data.local.ResolvedMosqueBackground
+import com.example.data.worker.MosqueBackgroundPrefetchScheduler
+import com.example.ui.components.AppLogo
+import com.example.ui.components.MosqueAttributionBottomSheet
+import com.example.ui.components.rememberResolvedMosqueBackground
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemePreferences
@@ -137,7 +151,14 @@ fun SettingsScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     ThemePreferences.ensureInitialized(context)
+    MosqueBackgroundPreferences.ensureInitialized(context)
     val appearance by ThemePreferences.settings.collectAsStateWithLifecycle()
+    val mosqueBgSettings by MosqueBackgroundPreferences.settings.collectAsStateWithLifecycle()
+    val previewMosque = rememberResolvedMosqueBackground(
+        today = null,
+        cityName = alarmSettings.selectedCity.ifBlank { "İstanbul" }
+    )
+    var showMosqueAttributionSheet by remember { mutableStateOf(false) }
     val specialPrefs = remember(context) { SpecialReminderPreferences.getInstance(context) }
     val specialSettings by specialPrefs.settingsFlow.collectAsStateWithLifecycle(
         initialValue = SpecialReminderSettings()
@@ -291,6 +312,40 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.testTag("settings_high_contrast_switch")
                 )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.PhotoCamera,
+                    title = "Cami fotoğrafı arka planı",
+                    subtitle = "Geri sayım kartında vakte göre değişen şehir camileri",
+                    checked = mosqueBgSettings.enabled,
+                    onCheckedChange = { enabled ->
+                        view.performExpressiveTick()
+                        MosqueBackgroundPreferences.setEnabled(context, enabled)
+                        MosqueBackgroundPrefetchScheduler.syncDailyPrefetch(context, replaceExisting = true)
+                    },
+                    modifier = Modifier.testTag("settings_mosque_bg_switch")
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Outlined.Wifi,
+                    title = "Fotoğrafları sadece Wi-Fi ile indir",
+                    subtitle = "Gece önceden indirme işlemi yalnızca Wi-Fi bağlantısında yapılır",
+                    checked = mosqueBgSettings.wifiOnly,
+                    enabled = mosqueBgSettings.enabled,
+                    onCheckedChange = { wifiOnly ->
+                        view.performExpressiveTick()
+                        MosqueBackgroundPreferences.setWifiOnly(context, wifiOnly)
+                        MosqueBackgroundPrefetchScheduler.syncDailyPrefetch(context, replaceExisting = true)
+                    },
+                    modifier = Modifier.testTag("settings_mosque_bg_wifi_switch")
+                )
+                if (mosqueBgSettings.enabled && previewMosque != null) {
+                    SettingsDivider()
+                    MosqueBackgroundPreviewRow(
+                        background = previewMosque,
+                        onClick = { showMosqueAttributionSheet = true }
+                    )
+                }
             }
         }
 
@@ -735,13 +790,35 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("settings_replay_onboarding_row")
                 )
                 SettingsDivider()
-                SettingsListRow(
-                    icon = Icons.Outlined.Info,
-                    title = "Namaz Vakti",
-                    subtitle = "Sürüm ${BuildConfig.VERSION_NAME} · Resmi Diyanet API vakitleri",
-                    showChevron = false,
-                    onClick = null
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+                ) {
+                    AppLogo(
+                        size = 40.dp,
+                        shape = RoundedCornerShape(AppDimens.SmallRadius)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Namaz Vakti",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Sürüm ${BuildConfig.VERSION_NAME} · Resmi Diyanet API vakitleri",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
@@ -783,6 +860,13 @@ fun SettingsScreen(
                     Text("Sonra")
                 }
             }
+        )
+    }
+
+    if (showMosqueAttributionSheet && previewMosque != null) {
+        MosqueAttributionBottomSheet(
+            background = previewMosque,
+            onDismiss = { showMosqueAttributionSheet = false }
         )
     }
 
@@ -1052,4 +1136,85 @@ private fun MinuteChipsRow(
         }
     }
 }
+
+@Composable
+private fun MosqueBackgroundPreviewRow(
+    background: ResolvedMosqueBackground,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val imageLoader = remember(context) { MosqueImageLoader.get(context) }
+    val mosqueTitle = if (background.showCityInLabel) {
+        "${background.mosqueName} · ${background.cityName}"
+    } else {
+        background.mosqueName
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = AppDimens.MinTouchTarget)
+            .clickable(onClick = onClick)
+            .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceSM)
+            .testTag("settings_mosque_bg_preview_row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(width = 64.dp, height = 48.dp)
+                .clip(RoundedCornerShape(AppDimens.SmallRadius)),
+            shape = RoundedCornerShape(AppDimens.SmallRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoCamera,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(20.dp)
+                )
+                AsyncImage(
+                    model = remember(background.imageUrl, context) {
+                        ImageRequest.Builder(context)
+                            .data(background.imageUrl)
+                            .crossfade(true)
+                            .build()
+                    },
+                    imageLoader = imageLoader,
+                    contentDescription = "$mosqueTitle önizleme fotoğrafı",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Bugünün camisi: $mosqueTitle",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${background.actualPeriod.label} · ${background.displayAuthor} · ${background.license}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "Fotoğraf bilgilerini görüntüle",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 

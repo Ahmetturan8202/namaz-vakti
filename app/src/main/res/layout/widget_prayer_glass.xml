@@ -35,7 +35,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="İstanbul, Bağcılar"
-            android:textColor="#F1F5F9"
+            android:textColor="@color/text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -49,7 +49,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="24 Ekim Salı"
-            android:textColor="#E2E8F0"
+            android:textColor="@color/text_primary"
             android:textSize="10.5sp" />
 
         <TextView
@@ -62,7 +62,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="9 Rebiülahir 1446"
-            android:textColor="#AEB8C8"
+            android:textColor="@color/text_secondary"
             android:textSize="10sp" />
 
         <ImageView
@@ -80,7 +80,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="4dp"
-        android:background="#1FFFFFFF"
+        android:background="@color/surface_divider"
         android:contentDescription="@null" />
 
     <!-- Center Hero Card: Next Prayer & Countdown -->
@@ -111,7 +111,7 @@
                 android:paddingEnd="6dp"
                 android:paddingBottom="2dp"
                 android:text="SIRADAKİ VAKİT"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="8.5sp"
                 android:textStyle="bold" />
 
@@ -129,7 +129,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:text="Akşam"
-                    android:textColor="#F1F5F9"
+                    android:textColor="@color/text_primary"
                     android:textSize="19sp"
                     android:textStyle="bold" />
 
@@ -142,7 +142,7 @@
                     android:fontFamily="sans-serif"
                     android:includeFontPadding="false"
                     android:text="18:42"
-                    android:textColor="#CBD5E1"
+                    android:textColor="@color/text_secondary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -175,7 +175,7 @@
                     android:includeFontPadding="false"
                     android:letterSpacing="0.05"
                     android:text="KALAN SÜRE"
-                    android:textColor="#AEB8C8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -189,7 +189,7 @@
                 android:includeFontPadding="false"
                 android:letterSpacing="0.02"
                 android:text="01:45 kaldı"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="20sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -200,7 +200,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="5dp"
-        android:background="#1FFFFFFF"
+        android:background="@color/surface_divider"
         android:contentDescription="@null" />
 
     <!-- Bottom 6 Prayer Slots Row -->
@@ -230,7 +230,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="İmsak"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8.5sp" />
 
             <TextView
@@ -241,7 +241,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="05:12"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -266,7 +266,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Güneş"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8.5sp" />
 
             <TextView
@@ -277,7 +277,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="06:38"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -302,7 +302,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Öğle"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8.5sp" />
 
             <TextView
@@ -313,7 +313,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="13:14"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -338,7 +338,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="İkindi"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8.5sp" />
 
             <TextView
@@ -349,7 +349,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="16:48"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -374,7 +374,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Akşam"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="8.5sp"
                 android:textStyle="bold" />
 
@@ -386,7 +386,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="19:40"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -410,7 +410,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Yatsı"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8.5sp" />
 
             <TextView
@@ -421,7 +421,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="21:02"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>

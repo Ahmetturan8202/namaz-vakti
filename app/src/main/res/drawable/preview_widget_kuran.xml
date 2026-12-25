@@ -6,14 +6,14 @@
 
     <!-- Card Background (Dark Slate/Emerald Glass) -->
     <path
-        android:fillColor="#081720"
+        android:fillColor="#0B1120"
         android:strokeColor="#E8B24A"
         android:strokeWidth="2.5"
         android:pathData="M18,4 h64 c7.7,0 14,6.3 14,14 v64 c0,7.7 -6.3,14 -14,14 h-64 c-7.7,0 -14,-6.3 -14,-14 v-64 c0,-7.7 6.3,-14 14,-14 Z" />
 
     <!-- Subtle Inner Glow / Gradient Simulation -->
     <path
-        android:fillColor="#0E2836"
+        android:fillColor="#1A2640"
         android:pathData="M18,6 h64 c6.6,0 12,5.4 12,12 v24 c-20,4 -60,4 -88,0 v-24 c0,-6.6 5.4,-12 12,-12 Z" />
 
     <!-- Quran Book Icon (Centrally Positioned) -->
@@ -23,7 +23,7 @@
 
     <!-- Bookmark Ribbon (Gold) -->
     <path
-        android:fillColor="#FBBF24"
+        android:fillColor="#FBD98B"
         android:pathData="M46,27 l3,2.4 3,-2.4 v13 l-3,-1.8 -3,1.8 Z" />
 
     <!-- Bottom Pill "Kur'an" Simulated Graphic -->
@@ -33,7 +33,7 @@
 
     <!-- Text Stroke Simulator -->
     <path
-        android:fillColor="#081720"
+        android:fillColor="#0B1120"
         android:pathData="M40,78 h20 v4 h-20 Z" />
 
 </vector>

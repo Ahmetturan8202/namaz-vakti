@@ -6,8 +6,8 @@
 
     <!-- Card Background (Dark Glass) -->
     <path
-        android:fillColor="#0B132B"
-        android:strokeColor="#2E3C56"
+        android:fillColor="#0B1120"
+        android:strokeColor="#263349"
         android:strokeWidth="1.5"
         android:pathData="M16,4 h288 c7.7,0 14,6.3 14,14 v50 c0,7.7 -6.3,14 -14,14 h-288 c-7.7,0 -14,-6.3 -14,-14 v-50 c0,-7.7 6.3,-14 14,-14 Z" />
 
@@ -28,8 +28,8 @@
 
     <!-- Status Pill: "NORMAL" on the Right -->
     <path
-        android:fillColor="#1E293B"
-        android:strokeColor="#334155"
+        android:fillColor="#1A2640"
+        android:strokeColor="#263349"
         android:strokeWidth="1"
         android:pathData="M246,16 h52 c4.4,0 8,3.6 8,8 v0 c0,4.4 -3.6,8 -8,8 h-52 c-4.4,0 -8,-3.6 -8,-8 v0 c0,-4.4 3.6,-8 8,-8 Z" />
 
@@ -61,8 +61,8 @@
 
     <!-- Button 2 (Unmute): Dark Glass Button -->
     <path
-        android:fillColor="#1E293B"
-        android:strokeColor="#3B4E6B"
+        android:fillColor="#1A2640"
+        android:strokeColor="#263349"
         android:strokeWidth="1"
         android:pathData="M228,43 h68 c5.5,0 10,4.5 10,10 v8 c0,5.5 -4.5,10 -10,10 h-68 c-5.5,0 -10,-4.5 -10,-10 v-8 c0,-5.5 4.5,-10 10,-10 Z" />
 

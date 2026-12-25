@@ -481,7 +481,8 @@ object NotificationHelper {
 
         val normalizedMode = mode?.trim()?.uppercase(Locale.US)
         val builder = NotificationCompat.Builder(context, effectiveChannelId)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("$prayerName Vakti Yaklaşıyor")
             .setContentText("$prayerName namazına 15 dakika kaldı (Test).")
             .setStyle(NotificationCompat.BigTextStyle()

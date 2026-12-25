@@ -1,10 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
+    <!-- Brand colors (Light theme defaults) -->
+    <color name="brand_primary">#FF946200</color>
+    <color name="brand_primary_dark">#FF6D4300</color>
+    <color name="brand_primary_container">#FFFDECC8</color>
+    <color name="brand_amber_accent">#FFE8B24A</color>
+    <color name="brand_navy">#FF0B1120</color>
+    <color name="brand_navy_surface">#FF111A2C</color>
+    <color name="brand_navy_container">#FF1A2640</color>
+    <color name="brand_navy_border">#FF263349</color>
+
+    <!-- Adaptive light/dark surface tokens for notifications & widgets -->
+    <color name="surface_bg">#FFF6F7FA</color>
+    <color name="surface_card">#FFFFFFFF</color>
+    <color name="surface_card_elevated">#FFE5E9F1</color>
+    <color name="surface_card_border">#FFCBD5E1</color>
+    <color name="surface_divider">#1F0F172A</color>
+    <color name="text_primary">#FF0F172A</color>
+    <color name="text_secondary">#FF475569</color>
+    <color name="text_muted">#FF64748B</color>
+    <color name="notif_bg_start">#FFFDFEFF</color>
+    <color name="notif_bg_end">#FFECEFF5</color>
+    <color name="notif_stroke">#4D946200</color>
+    <color name="notif_accent">#FF946200</color>
+    <color name="notif_pill_bg">#1A946200</color>
+    <color name="notif_pill_stroke">#4D946200</color>
+    <color name="notif_slot_bg">#100F172A</color>
+    <color name="notif_slot_stroke">#1F0F172A</color>
+    <color name="notif_icon_tint">#FFFFFFFF</color>
+    <color name="notif_separator">#FF94A3B8</color>
+
+    <color name="splash_background">#FFF6F7FA</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

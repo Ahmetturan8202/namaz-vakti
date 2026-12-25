@@ -147,7 +147,7 @@ fun TimeWheelPickerSheet(
 
             // Big Live Selection Preview Card
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(AppDimens.ControlRadius),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
@@ -208,7 +208,7 @@ fun TimeWheelPickerSheet(
                     presets.forEach { (mins, label) ->
                         val isSelected = currentTotalMinutes == mins
                         Surface(
-                            shape = RoundedCornerShape(100.dp),
+                            shape = RoundedCornerShape(AppDimens.PillRadius),
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(
                                 1.dp,

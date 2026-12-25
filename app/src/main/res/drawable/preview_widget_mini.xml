@@ -6,14 +6,14 @@
 
     <!-- Card Background (Dark Slate Glass) -->
     <path
-        android:fillColor="#0B132B"
+        android:fillColor="#0B1120"
         android:strokeColor="#E8B24A"
         android:strokeWidth="2.5"
         android:pathData="M18,4 h64 c7.7,0 14,6.3 14,14 v64 c0,7.7 -6.3,14 -14,14 h-64 c-7.7,0 -14,-6.3 -14,-14 v-64 c0,-7.7 6.3,-14 14,-14 Z" />
 
     <!-- Subtle Inner Glow / Gradient Simulation -->
     <path
-        android:fillColor="#152238"
+        android:fillColor="#1A2640"
         android:pathData="M18,6 h64 c6.6,0 12,5.4 12,12 v24 c-20,4 -60,4 -88,0 v-24 c0,-6.6 5.4,-12 12,-12 Z" />
 
     <!-- Bell Icon (Centrally Positioned) -->
@@ -34,8 +34,8 @@
 
     <!-- Sound Off Slash Indicator (Diagonal Mute Bar) -->
     <path
-        android:fillColor="#EF4444"
-        android:strokeColor="#0B132B"
+        android:fillColor="#F28B82"
+        android:strokeColor="#0B1120"
         android:strokeWidth="1.5"
         android:pathData="M31,27 L69,57 c0.8,0.7 2,0.5 2.5,-0.3 c0.5,-0.8 0.3,-1.9 -0.5,-2.5 L34,24.2 c-0.8,-0.7 -2,-0.5 -2.5,0.3 c-0.5,0.8 -0.3,1.9 0.5,2.5 Z" />
 
@@ -46,7 +46,7 @@
 
     <!-- Pill Inner Accent Bar / Graphic Text Representation -->
     <path
-        android:fillColor="#0B132B"
+        android:fillColor="#0B1120"
         android:pathData="M32,73 h36 c1.1,0 2,0.9 2,2 c0,1.1 -0.9,2 -2,2 h-36 c-1.1,0 -2,-0.9 -2,-2 c0,-1.1 0.9,-2 2,-2 Z" />
 
     <path

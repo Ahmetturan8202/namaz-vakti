@@ -72,6 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -338,6 +341,8 @@ fun HeroNextPrayerCard(
     remainingSeconds: Long,
     countdownProgress: Float,
     isLoading: Boolean = false,
+    today: PrayerDayEntity? = null,
+    cityName: String = "",
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -348,6 +353,19 @@ fun HeroNextPrayerCard(
     val formattedCountdown = remember(hours, minutes, seconds) {
         String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     }
+
+    val mosqueBackground = rememberResolvedMosqueBackground(today = today, cityName = cityName)
+    var isPhotoLoaded by remember { mutableStateOf(false) }
+    var showAttributionSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mosqueBackground == null) {
+        if (mosqueBackground == null) {
+            isPhotoLoaded = false
+            showAttributionSheet = false
+        }
+    }
+
+    val usePhotoStyling = mosqueBackground != null && isPhotoLoaded
 
     val infiniteTransition = rememberInfiniteTransition(label = "hero_backdrop")
     val backdropRotation by infiniteTransition.animateFloat(
@@ -385,7 +403,10 @@ fun HeroNextPrayerCard(
     Surface(
         shape = RoundedCornerShape(AppDimens.HeroCardRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (usePhotoStyling) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.outlineVariant
+        ),
         tonalElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -394,6 +415,7 @@ fun HeroNextPrayerCard(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(AppDimens.HeroCardRadius))
                 .clipToBounds()
         ) {
             val availableTextWidth = maxWidth - (AppDimens.SpaceLG * 2)
@@ -403,27 +425,47 @@ fun HeroNextPrayerCard(
                 else -> 54.sp
             }
             val primaryColor = MaterialTheme.colorScheme.primary
-            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val trackColor = if (usePhotoStyling) {
+                Color.White.copy(alpha = 0.28f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val progressFillColor = if (usePhotoStyling) Color.White else primaryColor
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 18.dp, y = 14.dp)
-                    .size(92.dp)
-                    .graphicsLayer {
-                        if (!reducedMotion) {
-                            rotationZ = backdropRotation
+            if (!usePhotoStyling) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 18.dp, y = 14.dp)
+                        .size(92.dp)
+                        .graphicsLayer {
+                            if (!reducedMotion) {
+                                rotationZ = backdropRotation
+                            }
+                            alpha = 0.09f
                         }
-                        alpha = 0.09f
-                    }
-                    .clip(sunnyShape)
-                    .background(primaryColor)
-            )
+                        .clip(sunnyShape)
+                        .background(primaryColor)
+                )
+            }
+
+            if (mosqueBackground != null) {
+                MosquePhotoBackdropLayer(
+                    background = mosqueBackground,
+                    onPhotoLoadedChanged = { loaded -> isPhotoLoaded = loaded },
+                    modifier = Modifier.matchParentSize()
+                )
+            }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceLG),
+                    .padding(
+                        start = AppDimens.SpaceMD,
+                        end = AppDimens.SpaceMD,
+                        top = AppDimens.SpaceLG,
+                        bottom = if (usePhotoStyling) 42.dp else AppDimens.SpaceLG
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
             ) {
@@ -435,12 +477,17 @@ fun HeroNextPrayerCard(
                 } else {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = if (usePhotoStyling) {
+                            Color.Black.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        },
+                        border = if (usePhotoStyling) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.30f)) else null
                     ) {
                         Text(
                             text = if (cleanNextName.isNotBlank()) "$cleanNextName vaktine kalan" else "Sıradaki vakit",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (usePhotoStyling) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -451,9 +498,18 @@ fun HeroNextPrayerCard(
                         text = formattedCountdown,
                         style = CountdownTextStyle.copy(
                             fontSize = countdownSize,
-                            lineHeight = countdownSize * 1.18f
+                            lineHeight = countdownSize * 1.18f,
+                            shadow = if (usePhotoStyling) {
+                                Shadow(
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 10f
+                                )
+                            } else {
+                                null
+                            }
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (usePhotoStyling) Color.White else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
@@ -469,13 +525,20 @@ fun HeroNextPrayerCard(
 
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        color = if (usePhotoStyling) {
+                            Color.Black.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        border = BorderStroke(
+                            width = if (usePhotoStyling) 0.5.dp else 1.dp,
+                            color = if (usePhotoStyling) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant
+                        )
                     ) {
                         Text(
                             text = "Vakit saati: $nextPrayerTime",
                             style = TabularNumberSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = if (usePhotoStyling) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(
                                 horizontal = AppDimens.SpaceMD,
                                 vertical = 6.dp
@@ -497,12 +560,29 @@ fun HeroNextPrayerCard(
                                 .fillMaxWidth(animatedProgress)
                                 .fillMaxHeight()
                                 .clip(CircleShape)
-                                .background(primaryColor)
+                                .background(progressFillColor)
                         )
                     }
                 }
             }
+
+            if (usePhotoStyling && mosqueBackground != null) {
+                MosqueAttributionChip(
+                    background = mosqueBackground,
+                    onClick = { showAttributionSheet = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 2.dp)
+                )
+            }
         }
+    }
+
+    if (showAttributionSheet && mosqueBackground != null) {
+        MosqueAttributionBottomSheet(
+            background = mosqueBackground,
+            onDismiss = { showAttributionSheet = false }
+        )
     }
 }
 
@@ -526,7 +606,8 @@ fun HomeCardsFeed(
     onOpenCardsEditor: () -> Unit,
     onOpenKaza: () -> Unit = {},
     onOpenPrayerStats: () -> Unit = {},
-    onOpenEsmaulHusna: (Int?) -> Unit = {}
+    onOpenEsmaulHusna: (Int?) -> Unit = {},
+    selectedCity: String = ""
 ) {
     val visibleCards = remember(cardsConfig) { cardsConfig.visibleOrderedCards() }
 
@@ -588,6 +669,7 @@ fun HomeCardsFeed(
                         onOpenKaza = onOpenKaza,
                         onOpenPrayerStats = onOpenPrayerStats,
                         onOpenEsmaulHusna = onOpenEsmaulHusna,
+                        selectedCity = selectedCity,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -611,6 +693,7 @@ fun HomeCardsFeed(
                         onOpenKaza = onOpenKaza,
                         onOpenPrayerStats = onOpenPrayerStats,
                         onOpenEsmaulHusna = onOpenEsmaulHusna,
+                        selectedCity = selectedCity,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -637,6 +720,7 @@ fun HomeCardsFeed(
                     onOpenKaza = onOpenKaza,
                     onOpenPrayerStats = onOpenPrayerStats,
                     onOpenEsmaulHusna = onOpenEsmaulHusna,
+                    selectedCity = selectedCity,
                     modifier = Modifier.fillMaxWidth()
                 )
                 index += 1
@@ -665,6 +749,7 @@ private fun RenderHomeCard(
     onOpenKaza: () -> Unit,
     onOpenPrayerStats: () -> Unit,
     onOpenEsmaulHusna: (Int?) -> Unit,
+    selectedCity: String,
     modifier: Modifier = Modifier
 ) {
     when (cardId) {
@@ -674,7 +759,9 @@ private fun RenderHomeCard(
             remainingSeconds = remainingSeconds,
             countdownProgress = countdownProgress,
             isLoading = isLoading,
-            modifier = modifier
+            today = today,
+            cityName = selectedCity,
+            modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_HERO_COUNTDOWN_CARD)
         )
 
         HomeCardId.PRAYER_TRACKING -> PrayerTrackingBentoTile(

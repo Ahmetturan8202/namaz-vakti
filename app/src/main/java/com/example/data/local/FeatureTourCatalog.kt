@@ -58,6 +58,7 @@ object FeatureTourCatalog {
     const val ANCHOR_TEST_ALARM_BUTTON = "test_alarm_button"
     const val ANCHOR_FRIDAY_REMINDER = "friday_reminder_section"
     const val ANCHOR_TESBIHAT_TAB = "tesbihat_mode_tab"
+    const val ANCHOR_HERO_COUNTDOWN_CARD = "hero_countdown_card"
 
     val entries: List<FeatureTourEntry> = listOf(
         // v103 — Etkileşimli Ana Ekran Kartları
@@ -204,6 +205,27 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_PRAYER_TRACKING,
             coachMarkTitle = "İstatistikler",
             coachMarkMessage = "Namaz Takibi kartındaki grafik simgesine dokunarak detaylı istatistikleri görüntüleyin."
+        ),
+        // v108 — Geri Sayım Kartında Cami Fotoğrafları & Yeni Logo/Tasarım
+        FeatureTourEntry(
+            id = "mosque_hero_background_v108",
+            versionCode = 108,
+            title = "Şehrinizin Camileri",
+            description = "Geri sayım kartında şehrinizin camileri, vakte göre değişen fotoğraflarla",
+            targetScreen = FeatureTourTargetScreen.HOME,
+            targetKey = ANCHOR_HERO_COUNTDOWN_CARD,
+            coachMarkTitle = "Şehrinizin Camileri",
+            coachMarkMessage = "Geri sayım kartında şehrinizin camileri, vakte göre değişen fotoğraflarla görünür. Sol alttaki etikete dokunarak fotoğraf bilgilerini görebilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "new_logo_redesign_v108",
+            versionCode = 108,
+            title = "Yeni Logo ve Tasarım",
+            description = "Yeni logo ve tüm ekranlarda yenilenmiş tasarım",
+            targetScreen = FeatureTourTargetScreen.HOME,
+            targetKey = ANCHOR_HERO_COUNTDOWN_CARD,
+            coachMarkTitle = "Yeni Logo ve Tasarım",
+            coachMarkMessage = "Yeni vektör logo, açık/koyu tema uyumlu renkler ve tüm ekranlarda yenilenmiş Material 3 tasarımı hazır."
         )
     )
 

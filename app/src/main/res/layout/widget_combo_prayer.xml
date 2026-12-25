@@ -43,7 +43,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="İstanbul, Bağcılar"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 
@@ -57,7 +57,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="24 Ekim Salı"
-                android:textColor="#CBD5E1"
+                android:textColor="@color/text_secondary"
                 android:textSize="10sp" />
 
             <ImageView
@@ -93,7 +93,7 @@
                     android:fontFamily="sans-serif-black"
                     android:includeFontPadding="false"
                     android:text="Akşam"
-                    android:textColor="#F1F5F9"
+                    android:textColor="@color/text_primary"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
 
@@ -105,7 +105,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:text="18:30"
-                    android:textColor="#FDBA74"
+                    android:textColor="@color/notif_accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -135,7 +135,7 @@
                     android:fontFamily="sans-serif-black"
                     android:includeFontPadding="false"
                     android:text="01:15 kaldı"
-                    android:textColor="#F1F5F9"
+                    android:textColor="@color/text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -147,7 +147,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="2dp"
         android:layout_marginBottom="2dp"
-        android:background="#1AFFFFFF"
+        android:background="@color/surface_divider"
         android:contentDescription="@null" />
 
     <!-- ================= BÖLÜM 2: ORTA 6'LI VAKİT SATIRI (weight: 1.0) ================= -->
@@ -177,7 +177,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="İmsak"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8sp" />
 
             <TextView
@@ -186,7 +186,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="05:12"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -210,7 +210,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="Güneş"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8sp" />
 
             <TextView
@@ -219,7 +219,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="06:38"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -243,7 +243,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="Öğle"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8sp" />
 
             <TextView
@@ -252,7 +252,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="13:10"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -276,7 +276,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="İkindi"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8sp" />
 
             <TextView
@@ -285,7 +285,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="16:48"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -309,7 +309,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="Akşam"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="8sp"
                 android:textStyle="bold" />
 
@@ -319,7 +319,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="18:30"
-                android:textColor="#E8B24A"
+                android:textColor="@color/notif_accent"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -342,7 +342,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="Yatsı"
-                android:textColor="#AEB8C8"
+                android:textColor="@color/text_secondary"
                 android:textSize="8sp" />
 
             <TextView
@@ -351,7 +351,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="21:02"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -362,7 +362,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="2dp"
         android:layout_marginBottom="2dp"
-        android:background="#1AFFFFFF"
+        android:background="@color/surface_divider"
         android:contentDescription="@null" />
 
     <!-- ================= BÖLÜM 3: ALT SESSİZE ALMA BÖLÜMÜ (weight: 1.2) ================= -->
@@ -384,7 +384,7 @@
             android:maxLines="1"
             android:singleLine="true"
             android:text="📍 Konum Kilidi: Buradan ayrılana kadar sessize al"
-            android:textColor="#CBD5E1"
+            android:textColor="@color/text_secondary"
             android:textSize="10sp" />
 
         <!-- Alt Satır: Yan yana iki geniş, simetrik ve şık buton (weight: 1) -->
@@ -415,7 +415,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="🔕 Sessize Al"
-                    android:textColor="#FFFFFF"
+                    android:textColor="@color/notif_icon_tint"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -440,7 +440,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="🔊 Sesi Aç"
-                    android:textColor="#F1F5F9"
+                    android:textColor="@color/text_primary"
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>

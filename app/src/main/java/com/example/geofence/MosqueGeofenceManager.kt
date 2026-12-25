@@ -622,7 +622,8 @@ object MosqueGeofenceManager {
 
             val modeText = if (vibrateOnly) "Titreşim Modu" else "Sessiz Mod"
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_MOSQUE_MODE)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle("🕌 Cami Modu Devrede")
                 .setContentText("$mosqueName içinde olduğunuz tespit edildi. Telefon $modeText'na alındı.")
                 .setOngoing(true)

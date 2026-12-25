@@ -59,7 +59,7 @@ fun PrayerTimeCard(
     }
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         colors = CardDefaults.cardColors(containerColor = cardBg),
         border = BorderStroke(if (isActive) 1.2.dp else 1.dp, borderColor),
         modifier = modifier
@@ -90,7 +90,7 @@ fun PrayerTimeCard(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
 
-                // Frosted Circular Icon Container
+                // Circular Icon Container
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -139,14 +139,14 @@ fun PrayerTimeCard(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(100.dp))
+                                    .clip(RoundedCornerShape(AppDimens.PillRadius))
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(100.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(AppDimens.PillRadius))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         } else if (isNext) {
                             Surface(
-                                shape = RoundedCornerShape(100.dp),
+                                shape = RoundedCornerShape(AppDimens.PillRadius),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                             ) {
@@ -171,43 +171,44 @@ fun PrayerTimeCard(
                 }
             }
 
-            // Time & Frosted Notification Bell
+            // Time & Notification Bell
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = time,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (isActive) MaterialTheme.colorScheme.primary else if (isPassed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = 0.5.sp
+                    style = PrayerTimeTextStyle.copy(fontSize = 21.sp),
+                    color = if (isActive) MaterialTheme.colorScheme.primary else if (isPassed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
 
-                // Frosted Circular Button for Notification Toggle
+                // Circular Button for Notification Toggle (48dp touch target, 38dp visual)
                 IconButton(
                     onClick = onToggleNotification,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (notificationEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                        .border(
-                            1.dp,
-                            if (notificationEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
-                            CircleShape
-                        )
-                        .testTag("notification_toggle_${name.lowercase(java.util.Locale.ROOT)}")
+                    modifier = Modifier.testTag("notification_toggle_${name.lowercase(java.util.Locale.ROOT)}")
                 ) {
-                    Icon(
-                        imageVector = if (notificationEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                        contentDescription = "Bildirim",
-                        tint = if (notificationEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (notificationEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                else MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .border(
+                                1.dp,
+                                if (notificationEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
+                                CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = if (notificationEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                            contentDescription = "Bildirim",
+                            tint = if (notificationEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -247,7 +248,7 @@ fun CompactPrayerGridCell(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
         color = cardBg,
         border = BorderStroke(if (isActive) 1.2.dp else 1.dp, borderColor),
         modifier = modifier
@@ -301,17 +302,13 @@ fun CompactPrayerGridCell(
             ) {
                 Text(
                     text = time,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    style = PrayerTimeTextStyle.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
 
                 IconButton(
                     onClick = onToggleNotification,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .testTag("toggle_bell_${name.lowercase(java.util.Locale.ROOT)}")
+                    modifier = Modifier.testTag("toggle_bell_${name.lowercase(java.util.Locale.ROOT)}")
                 ) {
                     Icon(
                         imageVector = if (notificationEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,

@@ -17,7 +17,8 @@
         android:background="@drawable/bg_notif_icon_circle"
         android:contentDescription="Uygulama İkonu"
         android:padding="6dp"
-        android:src="@drawable/ic_stat_prayer" />
+        android:src="@drawable/ic_stat_crescent"
+        android:tint="@color/notif_icon_tint" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -34,7 +35,7 @@
             android:maxLines="1"
             android:singleLine="true"
             android:text="Sıradaki: "
-            android:textColor="#C8D2E3"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp"
             android:textStyle="normal" />
 
@@ -46,7 +47,7 @@
             android:maxLines="1"
             android:singleLine="true"
             android:text="İKİNDİ"
-            android:textColor="#F4C768"
+            android:textColor="@color/notif_accent"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -67,7 +68,8 @@
             android:layout_height="12dp"
             android:layout_marginEnd="5dp"
             android:contentDescription="Saat"
-            android:src="@drawable/ic_widget_clock" />
+            android:src="@drawable/ic_widget_clock"
+            android:tint="@color/notif_accent" />
 
         <Chronometer
             android:id="@+id/notif_collapsed_countdown"
@@ -77,7 +79,7 @@
             android:maxLines="1"
             android:singleLine="true"
             android:text="02:25:13"
-            android:textColor="#F4C768"
+            android:textColor="@color/notif_accent"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>

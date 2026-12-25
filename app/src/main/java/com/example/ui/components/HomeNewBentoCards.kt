@@ -445,7 +445,7 @@ private fun PrayerTrackingCircleItem(
     Column(
         modifier = modifier
             .heightIn(min = AppDimens.MinTouchTarget)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(AppDimens.ChipRadius))
             .then(
                 if (slot.isEntered) {
                     Modifier.clickable(

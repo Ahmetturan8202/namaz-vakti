@@ -91,11 +91,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val SheetBg = Color(0xFF231914)
-private val SheetCard = Color(0xFF31231C)
-private val SheetBorder = Color(0x33E8C89B)
-private val SheetTextPrimary = Color(0xFFFFFBF4)
-private val SheetTextSecondary = Color(0xFFD8CBB8)
+// Sheet surfaces and text use MaterialTheme.colorScheme tokens
 
 /**
  * Okuma Ayarları: Sayfa çevirme efekti (Kıvrılma / Kaydırma), kağıt sesi, gece modu,
@@ -128,7 +124,7 @@ fun QuranSettingsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBg,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = Color.Black.copy(alpha = 0.65f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -147,11 +143,11 @@ fun QuranSettingsBottomSheet(
                             text = "Okuma Ayarları",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SheetTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = SheetTextSecondary)
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -188,12 +184,12 @@ fun QuranSettingsBottomSheet(
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accent.copy(alpha = 0.26f),
                                 selectedLabelColor = accent,
-                                labelColor = SheetTextPrimary
+                                labelColor = MaterialTheme.colorScheme.onSurface
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
-                                borderColor = SheetBorder,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 selectedBorderColor = accent
                             ),
                             modifier = Modifier
@@ -218,19 +214,19 @@ fun QuranSettingsBottomSheet(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                         Column {
-                            Text("Hafif kağıt sesi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SheetTextPrimary)
-                            Text("Sayfa çevrilirken yumuşak efekt", fontSize = 12.sp, color = SheetTextSecondary)
+                            Text("Hafif kağıt sesi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Sayfa çevrilirken yumuşak efekt", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
                         checked = isTurnSoundEnabled,
                         onCheckedChange = onTurnSoundToggle,
-                        colors = SwitchDefaults.colors(checkedThumbColor = SheetBg, checkedTrackColor = accent),
+                        colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.surfaceContainerLow, checkedTrackColor = accent),
                         modifier = Modifier.testTag("quran_turn_sound_switch")
                     )
                 }
 
-                HorizontalDivider(color = SheetBorder, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -244,14 +240,14 @@ fun QuranSettingsBottomSheet(
                     ) {
                         Icon(Icons.Default.DarkMode, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                         Column {
-                            Text("Gece modu", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SheetTextPrimary)
-                            Text("Koyu zeminde yüksek kontrast okuma", fontSize = 12.sp, color = SheetTextSecondary)
+                            Text("Gece modu", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Koyu zeminde yüksek kontrast okuma", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
                         checked = nightMode,
                         onCheckedChange = onNightModeToggle,
-                        colors = SwitchDefaults.colors(checkedThumbColor = SheetBg, checkedTrackColor = accent),
+                        colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.surfaceContainerLow, checkedTrackColor = accent),
                         modifier = Modifier.testTag("quran_night_mode_switch")
                     )
                 }
@@ -259,7 +255,7 @@ fun QuranSettingsBottomSheet(
 
             // Okunaklı Metin Modu Ayarları
             SettingsSectionCard(title = "Okunaklı Metin Modu") {
-                Text("Yazı tipi", fontSize = 13.sp, color = SheetTextSecondary)
+                Text("Yazı tipi", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -281,12 +277,12 @@ fun QuranSettingsBottomSheet(
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accent.copy(alpha = 0.26f),
                                 selectedLabelColor = accent,
-                                labelColor = SheetTextPrimary
+                                labelColor = MaterialTheme.colorScheme.onSurface
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
-                                borderColor = SheetBorder,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 selectedBorderColor = accent
                             ),
                             modifier = Modifier.weight(1f)
@@ -305,7 +301,7 @@ fun QuranSettingsBottomSheet(
                     Text(
                         text = "Yazı boyutu",
                         fontSize = 14.sp,
-                        color = SheetTextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium
                     )
                     Row(
@@ -315,13 +311,13 @@ fun QuranSettingsBottomSheet(
                         OutlinedButton(
                             onClick = { onFontSizeChange(textFontSizeSp - 2f) },
                             enabled = textFontSizeSp > 22f,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, SheetBorder),
+                            shape = RoundedCornerShape(com.example.ui.theme.AppDimens.SmallRadius),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("quran_font_decrease_button")
                         ) {
                             Icon(Icons.Default.Remove, contentDescription = "Küçült", tint = accent, modifier = Modifier.size(16.dp))
-                            Text("A", fontSize = 12.sp, color = SheetTextPrimary)
+                            Text("A", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                         Text(
                             text = "${textFontSizeSp.roundToInt()}sp",
@@ -334,13 +330,13 @@ fun QuranSettingsBottomSheet(
                         OutlinedButton(
                             onClick = { onFontSizeChange(textFontSizeSp + 2f) },
                             enabled = textFontSizeSp < 40f,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, SheetBorder),
+                            shape = RoundedCornerShape(com.example.ui.theme.AppDimens.SmallRadius),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("quran_font_increase_button")
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Büyüt", tint = accent, modifier = Modifier.size(16.dp))
-                            Text("A", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
+                            Text("A", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -353,7 +349,7 @@ fun QuranSettingsBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Satır aralığı", fontSize = 14.sp, color = SheetTextPrimary)
+                    Text("Satır aralığı", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         text = String.format(Locale.US, "%.1fx", textLineHeight),
                         fontSize = 14.sp,
@@ -376,7 +372,7 @@ fun QuranSettingsBottomSheet(
                     )
                 )
 
-                HorizontalDivider(color = SheetBorder, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
 
                 // Çevrimdışı metin indirme
                 val totalTextPages = QuranPdfPageMapper.TEXT_API_TOTAL_PAGES
@@ -388,7 +384,7 @@ fun QuranSettingsBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Metin indiriliyor...", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = SheetTextPrimary)
+                            Text("Metin indiriliyor...", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                             Text("${downloadState.downloadedCount} / $totalTextPages", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = accent)
                         }
                         LinearProgressIndicator(
@@ -402,11 +398,11 @@ fun QuranSettingsBottomSheet(
                         )
                         OutlinedButton(
                             onClick = onCancelDownloadClick,
-                            border = BorderStroke(1.dp, SheetBorder),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("İndirmeyi İptal Et", color = SheetTextPrimary, fontSize = 13.5.sp)
+                            Text("İndirmeyi İptal Et", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.5.sp)
                         }
                     }
                 } else {
@@ -428,7 +424,7 @@ fun QuranSettingsBottomSheet(
                                     "Önbellekte: $cachedTextPagesCount / $totalTextPages sayfa"
                                 },
                                 fontSize = 13.sp,
-                                color = SheetTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         downloadState.errorMessage?.let { err ->
@@ -440,7 +436,7 @@ fun QuranSettingsBottomSheet(
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = Color(0xFF1A120D)
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -466,8 +462,8 @@ private fun SettingsSectionCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = SheetCard,
-        border = BorderStroke(1.dp, SheetBorder),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -503,7 +499,7 @@ fun QuranIndexBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBg,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = Color.Black.copy(alpha = 0.65f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -518,10 +514,10 @@ fun QuranIndexBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = accent)
-                        Text("Fihrist & Hızlı Erişim", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
+                        Text("Fihrist & Hızlı Erişim", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = SheetTextSecondary)
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -543,7 +539,7 @@ fun QuranIndexBottomSheet(
                         color = accent
                     )
                 },
-                divider = { HorizontalDivider(color = SheetBorder) }
+                divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
             ) {
                 listOf("Sureler (114)", "Cüzler (30)", "Sayfaya Git").forEachIndexed { idx, title ->
                     Tab(
@@ -554,7 +550,7 @@ fun QuranIndexBottomSheet(
                                 text = title,
                                 fontSize = 13.5.sp,
                                 fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == idx) accent else SheetTextSecondary
+                                color = if (selectedTab == idx) accent else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     )
@@ -571,7 +567,7 @@ fun QuranIndexBottomSheet(
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Temizle", tint = SheetTextSecondary)
+                                    Icon(Icons.Default.Close, contentDescription = "Temizle", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         },
@@ -579,11 +575,11 @@ fun QuranIndexBottomSheet(
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent,
-                            unfocusedBorderColor = SheetBorder,
-                            focusedContainerColor = SheetCard,
-                            unfocusedContainerColor = SheetCard,
-                            focusedTextColor = SheetTextPrimary,
-                            unfocusedTextColor = SheetTextPrimary
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -611,8 +607,8 @@ fun QuranIndexBottomSheet(
                             Card(
                                 onClick = { onSelectPage(surah.startPage) },
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = SheetCard),
-                                border = BorderStroke(1.dp, SheetBorder),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("surah_item_${surah.number}")
@@ -640,8 +636,8 @@ fun QuranIndexBottomSheet(
                                             Text(surah.number.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
                                         }
                                         Column {
-                                            Text(surah.nameTr, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
-                                            Text("${surah.versesCount} Ayet • ${surah.place}", fontSize = 12.sp, color = SheetTextSecondary)
+                                            Text(surah.nameTr, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("${surah.versesCount} Ayet • ${surah.place}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -649,7 +645,7 @@ fun QuranIndexBottomSheet(
                                         Text(
                                             text = if (surah.startPage == 0) "Fâtiha" else "Sayfa ${surah.startPage}",
                                             fontSize = 11.5.sp,
-                                            color = SheetTextSecondary
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -671,8 +667,8 @@ fun QuranIndexBottomSheet(
                             Card(
                                 onClick = { onSelectPage(juz.startPage) },
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = SheetCard),
-                                border = BorderStroke(1.dp, SheetBorder),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("juz_item_${juz.number}")
@@ -699,12 +695,12 @@ fun QuranIndexBottomSheet(
                                             Text(juz.number.toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
                                         }
                                         Column {
-                                            Text(juz.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
-                                            Text("Başlangıç: ${surahAtJuz.nameTr} Suresi", fontSize = 12.sp, color = SheetTextSecondary)
+                                            Text(juz.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Başlangıç: ${surahAtJuz.nameTr} Suresi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(com.example.ui.theme.AppDimens.SmallRadius),
                                         color = accent.copy(alpha = 0.18f),
                                         border = BorderStroke(0.8.dp, accent.copy(alpha = 0.5f))
                                     ) {
@@ -732,7 +728,7 @@ fun QuranIndexBottomSheet(
                         Text(
                             text = "Doğrudan gitmek istediğiniz sayfa numarasını (1 - $totalPages) yazın:",
                             fontSize = 13.5.sp,
-                            color = SheetTextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -756,11 +752,11 @@ fun QuranIndexBottomSheet(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = accent,
-                                    unfocusedBorderColor = SheetBorder,
-                                    focusedContainerColor = SheetCard,
-                                    unfocusedContainerColor = SheetCard,
-                                    focusedTextColor = SheetTextPrimary,
-                                    unfocusedTextColor = SheetTextPrimary
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -773,7 +769,7 @@ fun QuranIndexBottomSheet(
                                     if (page != null && page in 1..totalPages) onSelectPage(page) else pageInputError = true
                                 },
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A120D)),
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = MaterialTheme.colorScheme.onPrimary),
                                 modifier = Modifier
                                     .height(54.dp)
                                     .testTag("quran_direct_page_go_button")
@@ -807,8 +803,8 @@ fun QuranIndexBottomSheet(
                                     FilledTonalButton(
                                         onClick = { onSelectPage(pg) },
                                         shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = SheetCard, contentColor = SheetTextPrimary),
-                                        border = BorderStroke(1.dp, SheetBorder),
+                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(title, fontSize = 13.sp) }
                                 }
@@ -818,8 +814,8 @@ fun QuranIndexBottomSheet(
                                     FilledTonalButton(
                                         onClick = { onSelectPage(pg) },
                                         shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = SheetCard, contentColor = SheetTextPrimary),
-                                        border = BorderStroke(1.dp, SheetBorder),
+                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(title, fontSize = 13.sp) }
                                 }
@@ -849,7 +845,7 @@ fun QuranBookmarksBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetBg,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = Color.Black.copy(alpha = 0.65f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -861,10 +857,10 @@ fun QuranBookmarksBottomSheet(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Star, contentDescription = null, tint = accent)
-                        Text("Yer İmlerim (${bookmarks.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
+                        Text("Yer İmlerim (${bookmarks.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = SheetTextSecondary)
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -878,12 +874,12 @@ fun QuranBookmarksBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, tint = SheetTextSecondary, modifier = Modifier.size(44.dp))
-                        Text("Henüz yer imi eklemediniz", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
+                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(44.dp))
+                        Text("Henüz yer imi eklemediniz", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             text = "Üst bardaki yıldız butonuna basarak kaldığınız sayfayı kaydedebilirsiniz.",
                             fontSize = 13.sp,
-                            color = SheetTextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -901,8 +897,8 @@ fun QuranBookmarksBottomSheet(
                         Card(
                             onClick = { onSelectBookmark(bookmark.pageNumber) },
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = SheetCard),
-                            border = BorderStroke(1.dp, SheetBorder),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth().testTag("bookmark_item_${bookmark.pageNumber}")
                         ) {
                             Row(
@@ -926,8 +922,8 @@ fun QuranBookmarksBottomSheet(
                                         Icon(Icons.Default.Star, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                                     }
                                     Column {
-                                        Text("${bookmark.surahName} Suresi • Sayfa ${bookmark.pageNumber}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SheetTextPrimary)
-                                        Text("${bookmark.juzNumber}. Cüz • $dateStr", fontSize = 12.sp, color = SheetTextSecondary)
+                                        Text("${bookmark.surahName} Suresi • Sayfa ${bookmark.pageNumber}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${bookmark.juzNumber}. Cüz • $dateStr", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 IconButton(onClick = { onDeleteBookmark(bookmark) }) {

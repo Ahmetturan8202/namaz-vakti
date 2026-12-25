@@ -313,26 +313,26 @@ fun PrayerPopupScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xCC050A14)) // Yarı saydam koyu zemin
-            .padding(24.dp),
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
+            .padding(AppDimens.SpaceXL),
         contentAlignment = Alignment.Center
     ) {
         Card(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(AppDimens.CardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xF00F172A) // Frosted glass dark surface
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ),
             border = BorderStroke(
                 1.5.dp,
                 Brush.verticalGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        Color.White.copy(alpha = 0.15f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                 )
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 440.dp)
@@ -341,23 +341,24 @@ fun PrayerPopupScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                    .padding(horizontal = AppDimens.SpaceXL, vertical = AppDimens.CardRadius),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceMD)
             ) {
                 // Header badge
                 Surface(
-                    shape = RoundedCornerShape(100.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    shape = RoundedCornerShape(AppDimens.PillRadius),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                 ) {
                     Text(
                         text = if (offsetMinutes > 0) "VAKİT HATIRLATICISI" else "NAMAZ VAKTİ",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 1.5.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = AppDimens.SpaceMD, vertical = 6.dp)
                     )
                 }
 
@@ -370,13 +371,13 @@ fun PrayerPopupScreen(
                         .background(
                             Brush.radialGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                                     Color.Transparent
                                 )
                             )
                         )
-                        .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape),
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -390,11 +391,9 @@ fun PrayerPopupScreen(
                 // Büyük Okunaklı Dinamik Metin
                 Text(
                     text = primaryMessage,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
-                    lineHeight = 30.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("popup_primary_message")
@@ -403,14 +402,14 @@ fun PrayerPopupScreen(
                 // Vakit Saati Bilgisi
                 if (prayerTime.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White.copy(alpha = 0.07f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                        shape = RoundedCornerShape(AppDimens.ChipRadius),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = AppDimens.SpaceMD, vertical = AppDimens.SpaceXS),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AccessTime,
@@ -420,9 +419,8 @@ fun PrayerPopupScreen(
                             )
                             Text(
                                 text = "Vakit Saati: $prayerTime",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                style = TabularNumberSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -431,34 +429,33 @@ fun PrayerPopupScreen(
                 // Alt Açıklama
                 Text(
                     text = subMessage,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = AppDimens.SpaceXS)
                 )
 
                 Text(
                     text = "30 saniye sonra otomatik kapanır. Ses tuşları sesi susturur.",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(AppDimens.SpaceXXS))
 
                 // Belirgin "Tamam" (Kapat) Butonu
                 Button(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(AppDimens.PillRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color(0xFF0F172A)
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("popup_dismiss_button")
                 ) {
                     Row(
@@ -470,11 +467,10 @@ fun PrayerPopupScreen(
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(AppDimens.SpaceXS))
                         Text(
                             text = "Tamam",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
                 }

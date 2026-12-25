@@ -234,7 +234,8 @@ class AlarmReceiver : BroadcastReceiver() {
         )
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

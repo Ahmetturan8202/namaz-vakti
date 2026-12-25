@@ -407,7 +407,7 @@ private fun HeroCountdownUnitBox(
         String.format(Locale.US, "%02d", value.coerceAtLeast(0L))
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
         color = Color.Black.copy(alpha = 0.24f),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
         modifier = modifier

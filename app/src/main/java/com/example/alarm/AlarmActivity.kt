@@ -33,6 +33,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.AlarmService
+import com.example.ui.theme.AppDimens
+import com.example.ui.theme.CountdownTextStyle
+import com.example.ui.theme.DarkBackground
+import com.example.ui.theme.DarkPrimary
+import com.example.ui.theme.DarkSurfaceContainer
+import com.example.ui.theme.DarkSurfaceContainerHigh
 import com.example.ui.theme.MyApplicationTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -188,155 +194,171 @@ fun AlarmScreenContent(
 
     val gradient = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF0F172A),
-            Color(0xFF1E1B4B),
-            Color(0xFF431407),
-            Color(0xFF0F172A)
+            DarkBackground,
+            DarkSurfaceContainer,
+            DarkSurfaceContainerHigh,
+            DarkBackground
         )
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(gradient)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(28.dp)
+    MyApplicationTheme(darkTheme = true) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(gradient)
+                .safeDrawingPadding()
+                .padding(AppDimens.SpaceXL),
+            contentAlignment = Alignment.Center
         ) {
-            // Top Badge
-            Surface(
-                shape = RoundedCornerShape(100.dp),
-                color = Color(0xFFEF4444).copy(alpha = 0.2f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.6f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Alarm,
-                        contentDescription = null,
-                        tint = Color(0xFFFCA5A5),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "AGRESİF SABAH ALARMI",
-                        color = Color(0xFFFCA5A5),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
-            }
-
-            // Pulsing Alarm Icon
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(160.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(160.dp)
-                        .scale(scale)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF59E0B).copy(alpha = 0.15f))
-                )
-                Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF59E0B).copy(alpha = 0.3f))
-                        .border(2.dp, Color(0xFFFCD34D), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.WbTwilight,
-                        contentDescription = "Güneş Doğuşu",
-                        tint = Color(0xFFFEF3C7),
-                        modifier = Modifier.size(56.dp)
-                    )
-                }
-            }
-
-            // Current Time
-            Text(
-                text = currentTimeStr,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White,
-                letterSpacing = 2.sp
-            )
-
-            // Message Cards
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.08f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = prayerName,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFCD34D),
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "Güneş Doğuşuna Tam 1 Saat Kaldı!",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFE2E8F0),
-                        textAlign = TextAlign.Center
-                    )
-                    if (prayerTime.isNotBlank()) {
-                        Text(
-                            text = "Güneş Vakti: $prayerTime",
-                            fontSize = 14.sp,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Sabah namazını kaçırmamak için kalkma vakti. Alarm siz kapatana kadar çalacaktır.",
-                        fontSize = 13.sp,
-                        color = Color(0xFFCBD5E1),
-                        textAlign = TextAlign.Center,
-                        lineHeight = 18.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Big Stop Button
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .testTag("dismiss_alarm_button")
+                    .widthIn(max = 460.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(AppDimens.CardRadius)
             ) {
+                // Top Badge
+                Surface(
+                    shape = RoundedCornerShape(AppDimens.PillRadius),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = AppDimens.SpaceMD,
+                            vertical = AppDimens.SpaceXS
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Alarm,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "AGRESİF SABAH ALARMI",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+
+                // Pulsing Alarm Icon
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(160.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(160.dp)
+                            .scale(scale)
+                            .clip(CircleShape)
+                            .background(DarkPrimary.copy(alpha = 0.16f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WbTwilight,
+                            contentDescription = "Güneş Doğuşu",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    }
+                }
+
+                // Current Time (tabular CountdownTextStyle)
                 Text(
-                    text = "ALARMI KAPAT",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    letterSpacing = 1.5.sp
+                    text = currentTimeStr,
+                    style = CountdownTextStyle,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
                 )
+
+                // Message Card
+                Card(
+                    shape = RoundedCornerShape(AppDimens.CardRadius),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(AppDimens.SpaceLG),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                    ) {
+                        Text(
+                            text = prayerName,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Güneş Doğuşuna Tam 1 Saat Kaldı!",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        if (prayerTime.isNotBlank()) {
+                            Text(
+                                text = "Güneş Vakti: $prayerTime",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(AppDimens.SpaceXXS))
+                        Text(
+                            text = "Sabah namazını kaçırmamak için kalkma vakti. Alarm siz kapatana kadar çalacaktır.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
+
+                // Big Pill Stop Button
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(AppDimens.PillRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .testTag("dismiss_alarm_button")
+                ) {
+                    Text(
+                        text = "ALARMI KAPAT",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.2.sp
+                        )
+                    )
+                }
             }
         }
     }

@@ -209,7 +209,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             val notification = androidx.core.app.NotificationCompat.Builder(
                 context, MosqueGeofenceManager.CHANNEL_ID_MOSQUE_MODE
             )
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle("🕌 Cami Modu Test: 20 Dk Uyanma Başarılı")
                 .setContentText("5 saniyelik test alarmı çalıştı! Zaman sınırlı sanal çit başarıyla uyandırıldı.")
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)

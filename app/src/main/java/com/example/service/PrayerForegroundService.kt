@@ -144,8 +144,8 @@ class PrayerForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
-            .setSmallIcon(R.drawable.ic_stat_prayer)
-            .setColor(0xFFE8B24A.toInt())
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, R.color.brand_primary))
             .setContentTitle("Namaz Vakitleri")
             .setContentText("Vakitler hazırlanıyor...")
             .setShowWhen(false)
@@ -222,8 +222,8 @@ class PrayerForegroundService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
-            .setSmallIcon(R.drawable.ic_stat_prayer)
-            .setColor(0xFFE8B24A.toInt())
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, R.color.brand_primary))
             .setContentTitle("Namaz Vakitleri")
             .setContentText("Vakitler yükleniyor...")
             .setShowWhen(false)
@@ -277,8 +277,8 @@ class PrayerForegroundService : Service() {
         val chronometerBase = SystemClock.elapsedRealtime() + remainingMs
 
         val builder = NotificationCompat.Builder(this, NotificationHelper.getForegroundChannelId(this))
-            .setSmallIcon(R.drawable.ic_stat_prayer)
-            .setColor(0xFFE8B24A.toInt())
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(this, R.color.brand_primary))
             .setContentTitle(headerText)
             .setContentText(plainSummary)
             .setShowWhen(true)

@@ -134,7 +134,7 @@ fun TimeBasedSilenceCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(AppDimens.SmallRadius),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                             ) {
                                 Text(
@@ -185,7 +185,7 @@ fun TimeBasedSilenceCard(
                     } else ""
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
@@ -244,7 +244,7 @@ fun TimeBasedSilenceCard(
             // DND Permission warning when needed (does NOT require location permission!)
             if (!hasDndAccess) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
@@ -522,7 +522,7 @@ private fun PrayerSilenceRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
         color = if (isExpanded) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         } else {
@@ -685,7 +685,7 @@ private fun PrayerSilenceRow(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(AppDimens.SmallRadius))
                                         .clickable { onToggleDay(day.index) }
                                         .semantics {
                                             contentDescription = "${day.fullName} ${if (isSelected) "seçili" else "seçili değil"}"
@@ -694,7 +694,7 @@ private fun PrayerSilenceRow(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(AppDimens.SmallRadius),
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         border = BorderStroke(
                                             width = 0.8.dp,
@@ -734,7 +734,7 @@ private fun PrayerSilenceRow(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(AppDimens.SmallRadius),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                 border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                             ) {
@@ -826,12 +826,12 @@ private fun QuickPresetChip(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(AppDimens.SmallRadius))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(AppDimens.SmallRadius),
             color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(
                 width = 0.8.dp,

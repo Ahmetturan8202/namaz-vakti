@@ -276,40 +276,59 @@ fun PrayerNotificationSettingsSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val modes = listOf(
-                                Triple("SOUND", "🔊 Sesli", MaterialTheme.colorScheme.primary),
-                                Triple("VIBRATE", "📳 Titreşim", MaterialTheme.colorScheme.primary),
-                                Triple("SILENT", "🔇 Sessiz", MaterialTheme.colorScheme.onSurfaceVariant)
+                                Triple("SOUND", "Sesli", Icons.Default.VolumeUp),
+                                Triple("VIBRATE", "Titreşim", Icons.Default.Vibration),
+                                Triple("SILENT", "Sessiz", Icons.Default.NotificationsOff)
                             )
 
-                            modes.forEach { (modeKey, modeLabel, modeColor) ->
+                            modes.forEach { (modeKey, modeLabel, modeIcon) ->
                                 val isSelected = currentMode == modeKey
+                                val activeBorder = if (modeKey == "SILENT") MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
 
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) modeColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(AppDimens.SmallRadius),
+                                    color = if (isSelected) {
+                                        if (modeKey == "SILENT") MaterialTheme.colorScheme.surfaceContainerHighest
+                                        else MaterialTheme.colorScheme.primaryContainer
+                                    } else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = BorderStroke(
-                                        1.2.dp,
-                                        if (isSelected) modeColor else MaterialTheme.colorScheme.outlineVariant
+                                        1.dp,
+                                        if (isSelected) activeBorder else MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .heightIn(min = AppDimens.MinTouchTarget)
+                                        .clip(RoundedCornerShape(AppDimens.SmallRadius))
                                         .clickable(enabled = isExactEnabled) {
                                             currentMode = modeKey
                                             onUpdateMode(modeKey)
                                         }
                                         .testTag("mode_button_${prayerName}_$modeKey")
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.fillMaxSize()
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 6.dp)
                                     ) {
+                                        val fg = if (isSelected) {
+                                            if (modeKey == "SILENT") MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else MaterialTheme.colorScheme.onSurfaceVariant
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = null,
+                                            tint = fg,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                         Text(
                                             text = modeLabel,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) (if (modeKey == "SOUND") MaterialTheme.colorScheme.primary else if (modeKey == "VIBRATE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = fg,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -320,7 +339,7 @@ fun PrayerNotificationSettingsSheet(
                     // 2) EZAN VE ALARM SESİ SEÇİMİ (Yalnızca "SOUND" modunda aktif)
                     if (currentMode == "SOUND" && isExactEnabled) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(AppDimens.ChipRadius),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
@@ -379,7 +398,7 @@ fun PrayerNotificationSettingsSheet(
                                         stopAudioPreview()
                                         onOpenSoundPicker()
                                     },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(AppDimens.SmallRadius),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                         contentColor = MaterialTheme.colorScheme.primary
@@ -540,7 +559,7 @@ fun PrayerNotificationSettingsSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(AppDimens.ChipRadius),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()

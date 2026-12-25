@@ -517,7 +517,8 @@ object SilenceController {
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_SILENT_MODE)
-                .setSmallIcon(android.R.drawable.ic_lock_silent_mode)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -552,7 +553,8 @@ object SilenceController {
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_SILENT_MODE)
-                .setSmallIcon(android.R.drawable.ic_lock_silent_mode)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle("Tam sessiz için izin verin")
                 .setContentText("Telefon şimdilik titreşim moduna alındı. Tam sessiz için Rahatsız Etmeyin izni verin.")
                 .setStyle(
@@ -602,7 +604,8 @@ object SilenceController {
 
             val text = "Çıkışta sesin otomatik açılması için Konum iznini 'Her zaman izin ver' olarak ayarlayın."
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_SILENT_MODE)
-                .setSmallIcon(android.R.drawable.ic_lock_silent_mode)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle("Arka plan konum izni gerekli")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -100,6 +101,7 @@ import com.example.ui.kuran.QuranIndexBottomSheet
 import com.example.ui.kuran.QuranSettingsBottomSheet
 import com.example.ui.kuran.QuranTextPageUiState
 import com.example.ui.kuran.QuranTextPageView
+import com.example.ui.theme.AppDimens
 import com.example.ui.theme.LiquidGlassSurface
 import com.example.ui.theme.performExpressiveTick
 import com.example.viewmodel.QuranPageTurnEffect
@@ -111,9 +113,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.CancellationException
 import kotlin.math.roundToInt
 
-private val ReaderBarBg = Color(0xEE2B1F19)
-private val ReaderBarBorder = Color(0x45E8C89B)
-private val ReaderIconBg = Color(0x28FFFFFF)
+// Reader bars use MaterialTheme.colorScheme tokens via LiquidGlassSurface
 
 @Composable
 fun KuranScreen(
@@ -378,9 +378,8 @@ fun KuranScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LiquidGlassSurface(
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(AppDimens.CardRadius),
                         shadowElevation = 10.dp,
-                        tintColor = ReaderBarBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("quran_top_floating_bar")
@@ -400,13 +399,13 @@ fun KuranScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(ReaderIconBg),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "Geri",
-                                        tint = Color(0xFFFFFBF4),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -420,9 +419,8 @@ fun KuranScreen(
                             ) {
                                 Text(
                                     text = "${currentSurah.nameTr} Suresi",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFFBF4),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -452,7 +450,7 @@ fun KuranScreen(
                                     Icon(
                                         imageVector = if (isBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
                                         contentDescription = "Yer imi",
-                                        tint = if (isBookmarked) MaterialTheme.colorScheme.primary else Color(0xFFFFFBF4),
+                                        tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(21.dp)
                                     )
                                 }
@@ -474,7 +472,7 @@ fun KuranScreen(
                                     Icon(
                                         Icons.Default.Settings,
                                         contentDescription = "Okuma ayarları",
-                                        tint = Color(0xFFFFFBF4),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -485,8 +483,7 @@ fun KuranScreen(
                     // Mushaf / Okunaklı Metin geçiş anahtarı
                     LiquidGlassSurface(
                         shape = CircleShape,
-                        shadowElevation = 8.dp,
-                        tintColor = ReaderBarBg
+                        shadowElevation = 8.dp
                     ) {
                         Row(
                             modifier = Modifier.padding(4.dp),
@@ -527,9 +524,8 @@ fun KuranScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 LiquidGlassSurface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(AppDimens.CardRadius),
                     shadowElevation = 10.dp,
-                    tintColor = ReaderBarBg,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("quran_bottom_floating_bar")
@@ -633,7 +629,7 @@ fun KuranScreen(
                             Text(
                                 text = "${currentSurah.nameTr} Suresi",
                                 fontSize = 12.sp,
-                                color = Color(0xFFFFFBF4),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -720,10 +716,10 @@ private fun ModeTogglePill(
     val accent = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         color = if (selected) accent else Color.Transparent,
         modifier = Modifier
-            .height(48.dp)
+            .heightIn(min = AppDimens.MinTouchTarget)
             .testTag(testTag)
     ) {
         Box(
@@ -732,9 +728,10 @@ private fun ModeTogglePill(
         ) {
             Text(
                 text = label,
-                fontSize = 13.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) Color(0xFF1A120D) else Color(0xFFFFFBF4)
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
             )
         }
     }

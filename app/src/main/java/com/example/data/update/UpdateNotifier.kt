@@ -71,7 +71,8 @@ object UpdateNotifier {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
-            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.brand_primary))
             .setContentTitle("Yeni sürüm ${info.versionName} hazır")
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
@@ -108,7 +109,8 @@ object UpdateNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
-            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.brand_primary))
             .setContentTitle("Güncelleme onayı bekleniyor")
             .setContentText("Güncellemeyi kurmak için dokunun")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -145,7 +147,8 @@ object UpdateNotifier {
 
         val message = "Otomatik kurulum tamamlanamadı. Sürüm ${info.versionName} dosyasını tarayıcıdan indirmek için dokunun."
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
-            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.brand_primary))
             .setContentTitle("Güncelleme elle indirilmeli")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -189,7 +192,8 @@ object UpdateNotifier {
 
         val message = "Uyumsuzluk veya imza çakışması nedeniyle kurulum yapılamadı. Uygulamayı kaldırıp yeniden kurun."
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
-            .setSmallIcon(R.drawable.ic_stat_prayer)
+            .setSmallIcon(R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.brand_primary))
             .setContentTitle("Uygulamayı kaldırıp yeniden kurun")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

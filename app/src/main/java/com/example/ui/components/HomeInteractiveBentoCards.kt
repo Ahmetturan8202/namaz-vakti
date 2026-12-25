@@ -643,7 +643,7 @@ fun ZikirBentoTile(
                                 zikirmatikViewModel.selectCustomDhikr(custom)
                                 showDhikrPickerSheet = false
                             },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(AppDimens.ControlRadius),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
@@ -666,7 +666,7 @@ fun ZikirBentoTile(
                             zikirmatikViewModel.selectPreset(preset)
                             showDhikrPickerSheet = false
                         },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(AppDimens.ControlRadius),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()

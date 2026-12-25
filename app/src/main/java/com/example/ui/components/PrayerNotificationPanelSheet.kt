@@ -263,43 +263,67 @@ fun PrayerNotificationPanelSheet(
                     // Tümünü Sesli Yap
                     FilledTonalButton(
                         onClick = { onSetAllModes("SOUND") },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppDimens.SmallRadius),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            contentColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = AppDimens.MinTouchTarget)
                     ) {
-                        Text("🔊 Hepsi Sesli", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = Icons.Default.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Sesli", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                     }
 
                     // Tümünü Titreşime Al
                     FilledTonalButton(
                         onClick = { onSetAllModes("VIBRATE") },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppDimens.SmallRadius),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            contentColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = AppDimens.MinTouchTarget)
                     ) {
-                        Text("📳 Titreşim", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = Icons.Default.Vibration,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Titreşim", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                     }
 
                     // Tümünü Sessize Al
                     FilledTonalButton(
                         onClick = { onSetAllModes("SILENT") },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppDimens.SmallRadius),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = AppDimens.MinTouchTarget)
                     ) {
-                        Text("🔇 Sessiz", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = Icons.Default.NotificationsOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Sessiz", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                     }
                 }
             }
@@ -352,28 +376,41 @@ fun PrayerNotificationPanelSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(AppDimens.SmallRadius),
                                         color = when (item.mode) {
-                                            "SOUND" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                            "VIBRATE" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                            "SOUND", "VIBRATE" -> MaterialTheme.colorScheme.primaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                         }
                                     ) {
-                                        Text(
-                                            text = when (item.mode) {
-                                                "SOUND" -> "🔊 Sesli"
-                                                "VIBRATE" -> "📳 Titreşim"
-                                                else -> "🔇 Sessiz"
-                                            },
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = when (item.mode) {
-                                                "SOUND" -> MaterialTheme.colorScheme.primary
-                                                "VIBRATE" -> MaterialTheme.colorScheme.primary
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            val badgeColor = when (item.mode) {
+                                                "SOUND", "VIBRATE" -> MaterialTheme.colorScheme.onPrimaryContainer
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
+                                            }
+                                            Icon(
+                                                imageVector = when (item.mode) {
+                                                    "SOUND" -> Icons.Default.VolumeUp
+                                                    "VIBRATE" -> Icons.Default.Vibration
+                                                    else -> Icons.Default.NotificationsOff
+                                                },
+                                                contentDescription = null,
+                                                tint = badgeColor,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = when (item.mode) {
+                                                    "SOUND" -> "Sesli"
+                                                    "VIBRATE" -> "Titreşim"
+                                                    else -> "Sessiz"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = badgeColor
+                                            )
+                                        }
                                     }
 
                                     Text(
@@ -412,39 +449,58 @@ fun PrayerNotificationPanelSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 val modes = listOf(
-                                    Triple("SOUND", "🔊 Sesli", MaterialTheme.colorScheme.primary),
-                                    Triple("VIBRATE", "📳 Titreşim", MaterialTheme.colorScheme.primary),
-                                    Triple("SILENT", "🔇 Sessiz", MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Triple("SOUND", "Sesli", Icons.Default.VolumeUp),
+                                    Triple("VIBRATE", "Titreşim", Icons.Default.Vibration),
+                                    Triple("SILENT", "Sessiz", Icons.Default.NotificationsOff)
                                 )
 
-                                modes.forEach { (modeKey, modeLabel, modeColor) ->
+                                modes.forEach { (modeKey, modeLabel, modeIcon) ->
                                     val isCurrentMode = item.mode == modeKey
+                                    val activeAccent = if (modeKey == "SILENT") MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
 
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isCurrentMode) modeColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(AppDimens.SmallRadius),
+                                        color = if (isCurrentMode) {
+                                            if (modeKey == "SILENT") MaterialTheme.colorScheme.surfaceContainerHighest
+                                            else MaterialTheme.colorScheme.primaryContainer
+                                        } else MaterialTheme.colorScheme.surfaceContainer,
                                         border = BorderStroke(
-                                            1.2.dp,
-                                            if (isCurrentMode) modeColor else MaterialTheme.colorScheme.outlineVariant
+                                            1.dp,
+                                            if (isCurrentMode) activeAccent else MaterialTheme.colorScheme.outlineVariant
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .heightIn(min = AppDimens.MinTouchTarget)
+                                            .clip(RoundedCornerShape(AppDimens.SmallRadius))
                                             .clickable(enabled = item.isEnabled) {
                                                 onUpdatePrayerMode(item.name, modeKey)
                                             }
                                             .testTag("mode_btn_${item.name}_$modeKey")
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.fillMaxSize()
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 6.dp)
                                         ) {
+                                            val fg = if (isCurrentMode) {
+                                                if (modeKey == "SILENT") MaterialTheme.colorScheme.onSurface
+                                                else MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else MaterialTheme.colorScheme.onSurfaceVariant
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = null,
+                                                tint = fg,
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                             Text(
                                                 text = modeLabel,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = if (isCurrentMode) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isCurrentMode) (if (modeKey == "SOUND") MaterialTheme.colorScheme.primary else if (modeKey == "VIBRATE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isCurrentMode) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = fg,
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -454,7 +510,7 @@ fun PrayerNotificationPanelSheet(
                             // Satır 3: Ses Seçici Kartı (Yalnızca "SOUND" modunda etkin)
                             if (item.mode == "SOUND" && item.isEnabled) {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(AppDimens.ChipRadius),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                     modifier = Modifier.fillMaxWidth()
@@ -519,7 +575,7 @@ fun PrayerNotificationPanelSheet(
                                                 stopAudioPreview()
                                                 onOpenPrayerSoundPicker(item.name, item.soundUri, item.soundTitle)
                                             },
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(AppDimens.SmallRadius),
                                             colors = ButtonDefaults.filledTonalButtonColors(
                                                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                                 contentColor = MaterialTheme.colorScheme.primary
@@ -542,19 +598,41 @@ fun PrayerNotificationPanelSheet(
                                     }
                                 }
                             } else if (item.mode == "VIBRATE" && item.isEnabled) {
-                                Text(
-                                    text = "📳 Bu vakit girdiğinde telefon yalnızca titrer, ezan sesi çalmaz.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.padding(horizontal = 4.dp)
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Vibration,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Bu vakit girdiğinde telefon yalnızca titrer, ezan sesi çalmaz.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             } else if (item.mode == "SILENT" && item.isEnabled) {
-                                Text(
-                                    text = "🔇 Bu vakit girdiğinde sessiz bildirim gösterilir, ses ve titreşim kapalıdır.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.padding(horizontal = 4.dp)
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Bu vakit girdiğinde sessiz bildirim gösterilir, ses ve titreşim kapalıdır.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

@@ -728,13 +728,14 @@ object PrayerTimeSilenceManager {
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_TIME_SILENCE)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(com.example.R.drawable.ic_stat_silent)
+                .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                 .setContentTitle("Namaz Vakti Sessiz Modu ($modeText)")
                 .setContentText("$prayerName vakti girdi • $endTimeText'e kadar sessizde.")
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_lock_silent_mode_off, "Sesi Şimdi Aç", unmutePi)
+                .addAction(com.example.R.drawable.ic_stat_crescent, "Sesi Şimdi Aç", unmutePi)
                 .build()
 
             manager.notify(NOTIFICATION_ID_TIME_SILENCE, notification)

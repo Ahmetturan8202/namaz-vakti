@@ -57,9 +57,9 @@ fun CountdownCircle(
     val minutesStr = String.format("%02d", minutes)
     val secondsStr = String.format("%02d", seconds)
 
-    // Frosted Glass Hero Panel - Compact 30% Reduced Version
+    // Hero Countdown Panel - Compact 30% Reduced Version
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(AppDimens.ControlRadius),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
@@ -74,9 +74,9 @@ fun CountdownCircle(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Frosted Pill: Next Prayer Status
+            // Pill: Next Prayer Status
             Surface(
-                shape = RoundedCornerShape(100.dp),
+                shape = RoundedCornerShape(AppDimens.PillRadius),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -108,7 +108,7 @@ fun CountdownCircle(
                 modifier = Modifier.size(162.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Frosted Soft Ambient Backing
+                // Soft Ambient Backing
                 Box(
                     modifier = Modifier
                         .size(154.dp)
@@ -168,9 +168,9 @@ fun CountdownCircle(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Target Time Frosted Pill
+                    // Target Time Pill
                     Surface(
-                        shape = RoundedCornerShape(50.dp),
+                        shape = RoundedCornerShape(AppDimens.PillRadius),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                     ) {
@@ -207,23 +207,25 @@ private fun TimeUnitBlock(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(36.dp)
+        modifier = Modifier.width(38.dp)
     ) {
         Text(
             text = value,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontFamily = FontFamily.Monospace,
-            color = if (isSeconds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            letterSpacing = (-0.5).sp,
-            lineHeight = 24.sp
+            style = CountdownTextStyle.copy(
+                fontSize = 21.sp,
+                lineHeight = 24.sp,
+                letterSpacing = (-0.5).sp
+            ),
+            color = if (isSeconds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = label,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 0.8.sp
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -232,11 +234,13 @@ private fun TimeUnitBlock(
 private fun TimeSeparator() {
     Text(
         text = ":",
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
+        style = CountdownTextStyle.copy(
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold
+        ),
         color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(bottom = 8.dp)
+        modifier = Modifier.padding(bottom = 10.dp)
     )
 }
 

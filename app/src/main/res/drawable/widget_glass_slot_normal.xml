@@ -2,8 +2,8 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="16dp" />
-    <solid android:color="#14FFFFFF" />
+    <solid android:color="@color/notif_slot_bg" />
     <stroke
         android:width="0.8dp"
-        android:color="#24FFFFFF" />
+        android:color="@color/notif_slot_stroke" />
 </shape>

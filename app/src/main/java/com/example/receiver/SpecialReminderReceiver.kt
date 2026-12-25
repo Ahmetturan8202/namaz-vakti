@@ -103,7 +103,8 @@ class SpecialReminderReceiver : BroadcastReceiver() {
 
         val text = "İmsak vaktine $safeMin dakika kaldı. Sahura kalkmayı ve niyet etmeyi unutmayın."
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RAMADAN)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Sahur Vakti Yaklaşıyor")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -130,7 +131,8 @@ class SpecialReminderReceiver : BroadcastReceiver() {
 
         val duaText = "${RamadanHelper.IFTAR_DUA_TR}\n${RamadanHelper.IFTAR_DUA_MEANING}"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RAMADAN)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle(RamadanHelper.IFTAR_NOTIFICATION_TITLE)
             .setContentText(RamadanHelper.IFTAR_DUA_TR)
             .setStyle(NotificationCompat.BigTextStyle().bigText(duaText))
@@ -158,7 +160,8 @@ class SpecialReminderReceiver : BroadcastReceiver() {
 
         val text = "Öğle (Cuma) namazına $safeMin dakika kaldı. Hayırlı cumalar!"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_FRIDAY)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Cuma namazı yaklaşıyor")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -186,7 +189,8 @@ class SpecialReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_FRIDAY)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
             .setContentTitle("Cuma gecesi: Kehf suresi okumayı unutmayın")
             .setContentText("Kehf suresini açmak için dokunun.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

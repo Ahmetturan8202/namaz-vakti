@@ -186,8 +186,11 @@ fun HomeScreen(
             // Let initial layout settle after tab switch or step change.
             withFrameNanos { }
             val currentScroll = scrollState.value
-            val desiredScroll: Int = if (key == FeatureTourCatalog.ANCHOR_MORE_MENU) {
-                // Üst bardaki '...' menü düğmesi için listeyi her zaman en üste kaydır.
+            val desiredScroll: Int = if (
+                key == FeatureTourCatalog.ANCHOR_MORE_MENU ||
+                key == FeatureTourCatalog.ANCHOR_HERO_COUNTDOWN_CARD
+            ) {
+                // Üst bardaki '...' menü düğmesi veya kahraman kart için listeyi en üste kaydır.
                 0
             } else {
                 val rect = anchors.refresh(key)
@@ -287,7 +290,8 @@ fun HomeScreen(
             onOpenCardsEditor = { showCardsEditor = true },
             onOpenKaza = onOpenKaza,
             onOpenPrayerStats = onOpenPrayerStats,
-            onOpenEsmaulHusna = onOpenEsmaulHusna
+            onOpenEsmaulHusna = onOpenEsmaulHusna,
+            selectedCity = cityText
         )
 
         HomePrayerTimesList(

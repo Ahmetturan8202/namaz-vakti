@@ -36,7 +36,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="📍 Konum Bazlı Sessize Alma"
-            android:textColor="#F1F5F9"
+            android:textColor="@color/text_primary"
             android:textSize="11.5sp"
             android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
             android:paddingEnd="8dp"
             android:paddingBottom="2dp"
             android:text="NORMAL"
-            android:textColor="#CBD5E1"
+            android:textColor="@color/text_secondary"
             android:textSize="9.5sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -84,7 +84,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="🔕 Ayrılana Kadar Sessize Al"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/notif_icon_tint"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -106,7 +106,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:text="🔊 Sesi Aç"
-                android:textColor="#F1F5F9"
+                android:textColor="@color/text_primary"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>

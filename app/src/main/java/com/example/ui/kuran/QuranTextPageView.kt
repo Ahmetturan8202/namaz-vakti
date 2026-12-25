@@ -152,7 +152,7 @@ fun QuranTextPageView(
                     Spacer(modifier = Modifier.height(4.dp))
                     FilledTonalButton(
                         onClick = onRetry,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(com.example.ui.theme.AppDimens.ChipRadius),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = accentColor.copy(alpha = 0.2f),
                             contentColor = accentColor

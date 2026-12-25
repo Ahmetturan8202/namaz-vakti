@@ -52,7 +52,8 @@ class ReligiousDayReminderReceiver : BroadcastReceiver() {
                         context,
                         ReligiousDayReminderManager.CHANNEL_ID_RELIGIOUS_DAYS
                     )
-                        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                        .setSmallIcon(com.example.R.drawable.ic_stat_crescent)
+                        .setColor(androidx.core.content.ContextCompat.getColor(context, com.example.R.color.brand_primary))
                         .setContentTitle(title)
                         .setContentText(body)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
