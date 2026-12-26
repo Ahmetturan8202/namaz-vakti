@@ -294,10 +294,50 @@ object SilenceController {
         registered
     }
 
+    internal fun shouldReregisterTempExitGeofence(
+        isLocked: Boolean,
+        hasActiveExitGeofence: Boolean,
+        force: Boolean
+    ): Boolean {
+        return isLocked && (force || !hasActiveExitGeofence)
+    }
+
+    suspend fun reregisterTempExitGeofenceIfLocked(
+        context: Context,
+        force: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val prefs = MosqueGeofenceManager.getPrefs(appContext)
+        val isLocked = prefs.getBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, false)
+        val hasActiveExitGeofence = prefs.getBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, false)
+        if (!shouldReregisterTempExitGeofence(isLocked, hasActiveExitGeofence, force)) {
+            return@withContext false
+        }
+        val hasLat = prefs.contains(MosqueGeofenceManager.KEY_TEMP_LOCATION_LAT)
+        val hasLon = prefs.contains(MosqueGeofenceManager.KEY_TEMP_LOCATION_LON)
+        if (!hasLat || !hasLon) {
+            return@withContext false
+        }
+        val lat = prefs.getFloat(MosqueGeofenceManager.KEY_TEMP_LOCATION_LAT, 0f).toDouble()
+        val lon = prefs.getFloat(MosqueGeofenceManager.KEY_TEMP_LOCATION_LON, 0f).toDouble()
+        if (lat == 0.0 && lon == 0.0) {
+            return@withContext false
+        }
+        val registered = registerTempExitGeofence(
+            context = appContext,
+            latitude = lat,
+            longitude = lon,
+            initialTrigger = GeofencingRequest.INITIAL_TRIGGER_EXIT
+        )
+        prefs.edit().putBoolean(KEY_HAS_ACTIVE_EXIT_GEOFENCE, registered).apply()
+        registered
+    }
+
     suspend fun unmute(
         context: Context,
         reason: String = "Kullanıcı sesi açtı",
-        showStatusNotification: Boolean = true
+        showStatusNotification: Boolean = true,
+        userInitiated: Boolean = true
     ): UnmuteActionResult = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val prefs = MosqueGeofenceManager.getPrefs(appContext)
@@ -308,15 +348,35 @@ object SilenceController {
                 .removeGeofences(listOf(MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION))
         }
 
+        val wasTempLocked = prefs.getBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, false)
+        val wasMutedByMosque = prefs.getBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+        var endedTimeSession = false
+
+        if (userInitiated) {
+            // If a time-based silence session is active, end it first while temp lock is still set
+            // so B3 transfers the session's original ringer mode into KEY_PREVIOUS_RINGER_MODE.
+            if (PrayerTimeSilenceManager.isSessionActiveRaw(appContext)) {
+                PrayerTimeSilenceManager.endSilenceSession(appContext, reason)
+                endedTimeSession = true
+            }
+            MosqueGeofenceManager.recordManualUnmute(appContext)
+        }
+
         val previousMode = prefs.getInt(
             MosqueGeofenceManager.KEY_PREVIOUS_RINGER_MODE,
             AudioManager.RINGER_MODE_NORMAL
         )
 
-        var restoredMode = previousMode
-        if (audioManager != null && !PrayerTimeSilenceManager.isHoldingMute(appContext)) {
+        val shouldApplyMosqueRestore =
+            (userInitiated || !PrayerTimeSilenceManager.isHoldingMute(appContext)) &&
+                !(endedTimeSession && !wasTempLocked && !wasMutedByMosque)
+
+        var restoredMode = audioManager?.ringerMode ?: previousMode
+        if (audioManager != null && shouldApplyMosqueRestore) {
             restoredMode = applyRingerModeSafely(audioManager, previousMode)
         }
+
+        MosqueModeAlarmReceiver.cancelSafetyTimeout(appContext)
 
         prefs.edit()
             .putBoolean(MosqueGeofenceManager.KEY_IS_TEMP_LOCATION_LOCKED, false)
@@ -371,6 +431,17 @@ object SilenceController {
         }
     }
 
+    internal fun isLastLocationFreshAndAccurate(
+        location: Location?,
+        nowMillis: Long = System.currentTimeMillis(),
+        maxAgeMillis: Long = 2 * 60 * 1000L,
+        maxAccuracyMeters: Float = 60f
+    ): Boolean {
+        if (location == null) return false
+        val ageMillis = kotlin.math.abs(nowMillis - location.time)
+        return ageMillis < maxAgeMillis && location.hasAccuracy() && location.accuracy <= maxAccuracyMeters
+    }
+
     @SuppressLint("MissingPermission")
     private suspend fun fetchLocationWithShortTimeout(
         context: Context,
@@ -401,7 +472,7 @@ object SilenceController {
                 }
             }.getOrNull()
 
-            if (lastLoc != null) {
+            if (isLastLocationFreshAndAccurate(lastLoc)) {
                 return@withTimeoutOrNull lastLoc
             }
 
@@ -430,7 +501,8 @@ object SilenceController {
     private suspend fun registerTempExitGeofence(
         context: Context,
         latitude: Double,
-        longitude: Double
+        longitude: Double,
+        initialTrigger: Int = 0
     ): Boolean {
         if (!MosqueGeofenceManager.hasFineLocationPermission(context) ||
             !MosqueGeofenceManager.hasBackgroundLocationPermission(context)
@@ -452,7 +524,7 @@ object SilenceController {
                 .build()
 
             val request = GeofencingRequest.Builder()
-                .setInitialTrigger(0)
+                .setInitialTrigger(initialTrigger)
                 .addGeofence(geofence)
                 .build()
 

@@ -559,39 +559,8 @@ object AlarmScheduler {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        alarmManager.setExactAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-                    } else {
-                        alarmManager.setExact(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-                    }
-                    Log.d("AlarmScheduler", "Mosque Mode Preparation for $name scheduled for: ${calendar.time} ($prepMinutes min before prayer)")
-                } catch (se: SecurityException) {
-                    Log.w("AlarmScheduler", "Exact alarm permission missing for Mosque Mode $name; using inexact fallback", se)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        alarmManager.setAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-                    } else {
-                        alarmManager.set(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-                    }
-                } catch (e: Exception) {
-                    Log.e("AlarmScheduler", "Failed to schedule Mosque Mode preparation alarm for $name", e)
-                }
+                ReliableAlarm.schedule(context, calendar.timeInMillis, pendingIntent)
+                Log.d("AlarmScheduler", "Mosque Mode Preparation for $name scheduled for: ${calendar.time} ($prepMinutes min before prayer)")
             }
 
             // 2) Independent fallback location checks (-5m, +5m, +15m around prayer time)
@@ -615,21 +584,7 @@ object AlarmScheduler {
                         fbIntent,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
-                        } else {
-                            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
-                        }
-                    } catch (se: SecurityException) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
-                        } else {
-                            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
-                        }
-                    } catch (e: Exception) {
-                        Log.w("AlarmScheduler", "Failed to schedule fallback location check for $name ($offsetMinutes min)", e)
-                    }
+                    ReliableAlarm.schedule(context, triggerTime, fbPending)
                 }
             }
         }

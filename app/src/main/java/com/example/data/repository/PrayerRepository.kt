@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
@@ -105,8 +107,12 @@ class PrayerRepository(
     }
 
     suspend fun updateSettings(settings: AlarmSettingsEntity) {
-        alarmSettingsDao.insertOrUpdate(settings)
+        mutateSettings { settings }
     }
+
+    suspend fun mutateSettings(
+        transform: (AlarmSettingsEntity) -> AlarmSettingsEntity
+    ): AlarmSettingsEntity = Companion.mutateSettings(database, transform)
 
     fun getTodayDateString(): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -238,20 +244,18 @@ class PrayerRepository(
                     )
                 }
                 if (entities.isNotEmpty()) {
-                    val currentSettings = getSettings()
-                    updateSettings(
+                    mutateSettings { currentSettings ->
                         currentSettings.copy(
                             selectedCity = city,
                             selectedDistrict = district,
                             selectedDiyanetId = safeDiyanetId,
                             calculationMethod = "Diyanet İşleri Başkanlığı"
                         )
-                    )
+                    }
                     if (markVerified) {
                         locationCache.markIdVerified(safeDiyanetId, city, district)
                     }
-                    prayerDao.clearAll()
-                    prayerDao.insertDays(entities)
+                    prayerDao.replaceAll(entities)
                     _lastRemoteFetchFailed.value = false
                     _isOfflineData.value = false
                     Log.d("PrayerRepo", "Diyanet JSON with ID $safeDiyanetId saved: ${entities.size} days inserted")
@@ -263,15 +267,14 @@ class PrayerRepository(
         }
 
         if (persistSettingsOnFailure) {
-            val currentSettings = getSettings()
-            updateSettings(
+            mutateSettings { currentSettings ->
                 currentSettings.copy(
                     selectedCity = city,
                     selectedDistrict = district,
                     selectedDiyanetId = safeDiyanetId,
                     calculationMethod = "Diyanet İşleri Başkanlığı"
                 )
-            )
+            }
         }
 
         // 2. If network call fails, only show offline banner when today's valid cache is missing or < 7 days remain and network is down
@@ -634,8 +637,24 @@ class PrayerRepository(
 
             return DiyanetResolutionResult.DistrictNotFound(city)
         }
+        const val MAX_DATE_FLOW_POLL_MILLIS = 30_000L
+
+        private val settingsMutex = Mutex()
+
+        suspend fun mutateSettings(
+            database: AppDatabase,
+            transform: (AlarmSettingsEntity) -> AlarmSettingsEntity
+        ): AlarmSettingsEntity = settingsMutex.withLock {
+            val dao = database.alarmSettingsDao()
+            val current = dao.getSettings() ?: AlarmSettingsEntity()
+            val updated = transform(current)
+            dao.insertOrUpdate(updated)
+            updated
+        }
+
         /**
-         * Emits current ISO date (YYYY-MM-DD) immediately and emits again right after each midnight rollover.
+         * Emits current ISO date (YYYY-MM-DD) immediately and emits again when the calendar date changes.
+         * Polls at most every 30 seconds so deep sleep / doze does not stall rollover.
          */
         fun currentDateFlow(
             nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
@@ -644,15 +663,20 @@ class PrayerRepository(
             zoneId: ZoneId = ZoneId.systemDefault()
         ): Flow<String> = flow {
             var emissions = 0
+            var lastEmittedDate: String? = null
             while (emissions < maxEmissions) {
                 val now = nowProvider()
-                emit(now.toLocalDate().toString())
-                emissions++
-                if (emissions >= maxEmissions) break
+                val dateStr = now.toLocalDate().toString()
+                if (dateStr != lastEmittedDate) {
+                    emit(dateStr)
+                    lastEmittedDate = dateStr
+                    emissions++
+                    if (emissions >= maxEmissions) break
+                }
                 val nowZoned = now.atZone(zoneId)
                 val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zoneId)
                 val millisUntilMidnight = Duration.between(nowZoned, nextMidnight).toMillis().coerceAtLeast(1_000L) + 250L
-                delayFn(millisUntilMidnight)
+                delayFn(minOf(millisUntilMidnight, MAX_DATE_FLOW_POLL_MILLIS))
             }
         }
     }

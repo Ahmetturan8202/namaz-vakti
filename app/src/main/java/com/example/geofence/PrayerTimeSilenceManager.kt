@@ -195,6 +195,22 @@ object PrayerTimeSilenceManager {
         editor.apply()
     }
 
+    fun isSessionActiveRaw(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_ACTIVE_SILENCE, false)
+    }
+
+    fun getRawActiveEndMillis(context: Context): Long {
+        return getPrefs(context).getLong(KEY_ACTIVE_END_MILLIS, 0L)
+    }
+
+    fun getRawActivePrayerName(context: Context): String? {
+        return getPrefs(context).getString(KEY_ACTIVE_PRAYER_NAME, null)
+    }
+
+    fun getPreviousRingerMode(context: Context): Int {
+        return getPrefs(context).getInt(KEY_PREV_RINGER_MODE, AudioManager.RINGER_MODE_NORMAL)
+    }
+
     fun isCurrentlySilenced(context: Context): Boolean {
         val prefs = getPrefs(context)
         val active = prefs.getBoolean(KEY_ACTIVE_SILENCE, false)
@@ -432,6 +448,7 @@ object PrayerTimeSilenceManager {
             putExtra(PrayerTimeSilenceReceiver.EXTRA_PRAYER_KEY, occurrence.prayer.key)
             putExtra(PrayerTimeSilenceReceiver.EXTRA_DURATION_MINUTES, occurrence.durationMinutes)
             putExtra(PrayerTimeSilenceReceiver.EXTRA_PRAYER_TIME_STR, occurrence.timeStr)
+            putExtra(PrayerTimeSilenceReceiver.EXTRA_PLANNED_TRIGGER_MILLIS, occurrence.triggerMillis)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -439,7 +456,7 @@ object PrayerTimeSilenceManager {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        scheduleExactSafely(alarmManager, occurrence.triggerMillis, pendingIntent)
+        scheduleExactSafely(context, occurrence.triggerMillis, pendingIntent)
         Log.d(
             TAG,
             "Scheduled time-based silence for ${occurrence.prayer.displayName} at ${Date(occurrence.triggerMillis)} (${occurrence.durationMinutes} min)"
@@ -447,7 +464,6 @@ object PrayerTimeSilenceManager {
     }
 
     fun scheduleEndAlarm(context: Context, endMillis: Long, prayerName: String) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, PrayerTimeSilenceReceiver::class.java).apply {
             action = PrayerTimeSilenceReceiver.ACTION_END_TIME_SILENCE
             putExtra(PrayerTimeSilenceReceiver.EXTRA_PRAYER_NAME, prayerName)
@@ -458,33 +474,16 @@ object PrayerTimeSilenceManager {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        scheduleExactSafely(alarmManager, endMillis, pendingIntent)
+        scheduleExactSafely(context, endMillis, pendingIntent)
         Log.d(TAG, "Scheduled end of time-based silence for $prayerName at ${Date(endMillis)}")
     }
 
     private fun scheduleExactSafely(
-        alarmManager: AlarmManager,
+        context: Context,
         triggerMillis: Long,
         pendingIntent: PendingIntent
     ) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-            } else {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-            }
-        } catch (se: SecurityException) {
-            Log.w(TAG, "Exact alarm denied, falling back to setAndAllowWhileIdle", se)
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                } else {
-                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed fallback alarm scheduling", e)
-            }
-        }
+        com.example.alarm.ReliableAlarm.schedule(context, triggerMillis, pendingIntent)
     }
 
     fun cancelAllAlarms(context: Context) {
@@ -621,9 +620,20 @@ object PrayerTimeSilenceManager {
             }
 
             if (mutedByTime) {
-                val mutedByLocationMosque = MosqueGeofenceManager.getPrefs(context)
-                    .getBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
-                if (!mutedByLocationMosque) {
+                val mosquePrefs = MosqueGeofenceManager.getPrefs(context)
+                val isTempLocked = MosqueGeofenceManager.isTempLocationLocked(context)
+                val mutedByLocationMosque = mosquePrefs.getBoolean(
+                    MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE,
+                    false
+                )
+                if (isTempLocked) {
+                    mosquePrefs.edit()
+                        .putInt(MosqueGeofenceManager.KEY_PREVIOUS_RINGER_MODE, prevMode)
+                        .putBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, true)
+                        .putBoolean(SilenceController.KEY_HAS_SAVED_PREVIOUS_MODE, true)
+                        .apply()
+                    Log.d(TAG, "Temp location lock is active; transferring previous ringer mode ($prevMode) to mosque prefs ($reason)")
+                } else if (!mutedByLocationMosque) {
                     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     audioManager?.ringerMode = prevMode
                     Log.d(TAG, "Restored ringer mode to $prevMode ($reason)")

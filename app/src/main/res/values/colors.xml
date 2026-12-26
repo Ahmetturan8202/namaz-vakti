@@ -29,6 +29,13 @@
     <color name="notif_slot_stroke">#1F0F172A</color>
     <color name="notif_icon_tint">#FFFFFFFF</color>
     <color name="notif_separator">#FF94A3B8</color>
+    <color name="notif_neutral_pill_bg">#22808080</color>
+    <color name="notif_neutral_pill_stroke">#33808080</color>
+    <color name="notif_neutral_slot_bg">#18808080</color>
+    <color name="notif_neutral_slot_stroke">#26808080</color>
+    <color name="notif_neutral_slot_active_bg">#29E8B24A</color>
+    <color name="notif_neutral_slot_active_stroke">#FFE8B24A</color>
+    <color name="notif_neutral_divider">#26808080</color>
 
     <color name="splash_background">#FFF6F7FA</color>
     <color name="black">#FF000000</color>

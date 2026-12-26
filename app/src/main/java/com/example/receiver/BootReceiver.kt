@@ -52,6 +52,10 @@ class BootReceiver : BroadcastReceiver() {
                     }
                     com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
                     com.example.geofence.MosqueGeofenceManager.syncMosqueGeofences(context)
+                    com.example.geofence.MosqueGeofenceManager.reconcileSilenceState(
+                        context = context,
+                        forceReregisterTempGeofence = true
+                    )
                     if (anchorDay != null && settings?.mosqueModeEnabled == true) {
                         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
                         if (alarmManager != null) {

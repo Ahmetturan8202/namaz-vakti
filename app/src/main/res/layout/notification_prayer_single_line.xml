@@ -2,13 +2,12 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_notif_capsule"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="2dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="4dp">
 
     <!-- App Icon badge -->
     <ImageView
@@ -31,7 +30,7 @@
         android:maxLines="1"
         android:singleLine="true"
         android:text="ÖĞLE: 01:02:45"
-        android:textColor="@color/notif_accent"
+        android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -41,7 +40,7 @@
         android:layout_marginStart="4dp"
         android:layout_marginEnd="4dp"
         android:text="|"
-        android:textColor="@color/notif_separator"
+        android:textAppearance="@style/TextAppearance.Compat.Notification"
         android:textSize="11sp" />
 
     <!-- 6 Prayer Times Horizontal Grid (min 11sp legible text) -->
@@ -66,7 +65,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="İms"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification"
                 android:textSize="11sp" />
 
             <TextView
@@ -75,7 +74,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="05:01"
-                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -94,7 +93,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="Gün"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification"
                 android:textSize="11sp" />
 
             <TextView
@@ -103,7 +102,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="06:30"
-                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -122,7 +121,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="Öğl"
-                android:textColor="@color/notif_accent"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -132,7 +131,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="13:09"
-                android:textColor="@color/notif_accent"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -151,7 +150,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="İkn"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification"
                 android:textSize="11sp" />
 
             <TextView
@@ -160,7 +159,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="16:46"
-                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -179,7 +178,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="Akş"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification"
                 android:textSize="11sp" />
 
             <TextView
@@ -188,7 +187,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="19:38"
-                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -207,7 +206,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="Yat"
-                android:textColor="@color/text_secondary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification"
                 android:textSize="11sp" />
 
             <TextView
@@ -216,7 +215,7 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:text="21:01"
-                android:textColor="@color/text_primary"
+                android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>

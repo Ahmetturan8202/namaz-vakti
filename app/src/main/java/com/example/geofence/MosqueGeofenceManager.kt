@@ -90,6 +90,13 @@ object MosqueGeofenceManager {
     const val MIN_GEOFENCE_RADIUS = 50f     // 50m dar avlu
     const val MAX_GEOFENCE_RADIUS = 200f    // 200m genis kulliye
     const val DEFAULT_GEOFENCE_DWELL_SECONDS = 30
+    const val MAX_ACTIVE_GEOFENCES = 90
+    const val RESYNC_DISTANCE_METERS = 3000f
+    const val DEFAULT_SAFETY_TIMEOUT_MILLIS = 90 * 60 * 1000L
+
+    // Last geofence sync point for >3 km re-sync
+    const val KEY_LAST_SYNC_LAT = "key_last_sync_lat"
+    const val KEY_LAST_SYNC_LON = "key_last_sync_lon"
 
     const val CHANNEL_ID_MOSQUE_MODE = "channel_mosque_mode_status"
     const val NOTIFICATION_ID_MOSQUE_ACTIVE = 7701
@@ -591,13 +598,77 @@ object MosqueGeofenceManager {
     }
 
     /**
+     * Android caps geofences at 100 per app. Keeps up to [limit] mosques:
+     * closest to (refLat, refLon) when known, otherwise most recently added (highest id).
+     */
+    fun selectMosquesForGeofencing(
+        mosques: List<MosqueEntity>,
+        refLat: Double?,
+        refLon: Double?,
+        limit: Int = MAX_ACTIVE_GEOFENCES
+    ): List<MosqueEntity> {
+        if (mosques.size <= limit) return mosques
+        return if (refLat != null && refLon != null) {
+            val dist = FloatArray(1)
+            mosques.sortedBy { m ->
+                Location.distanceBetween(refLat, refLon, m.latitude, m.longitude, dist)
+                dist[0]
+            }.take(limit)
+        } else {
+            mosques.sortedByDescending { it.id }.take(limit)
+        }
+    }
+
+    internal fun formatActiveGeofencesStatus(registeredCount: Int, totalActiveCount: Int): String {
+        return if (totalActiveCount > registeredCount) {
+            "$registeredCount / $totalActiveCount cami çiti aktif (en yakınlar)"
+        } else {
+            "$registeredCount cami çiti aktif"
+        }
+    }
+
+    internal fun hasMovedBeyondResyncThreshold(
+        lastLat: Double,
+        lastLon: Double,
+        currentLat: Double,
+        currentLon: Double,
+        thresholdMeters: Float = RESYNC_DISTANCE_METERS
+    ): Boolean {
+        val dist = FloatArray(1)
+        Location.distanceBetween(lastLat, lastLon, currentLat, currentLon, dist)
+        return dist[0] > thresholdMeters
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun getLastLocationQuick(context: Context, timeoutMs: Long = 1000L): Location? {
+        if (!hasFineLocationPermission(context) && !hasCoarseLocationPermission(context)) {
+            return null
+        }
+        return runCatching {
+            val fusedClient = LocationServices.getFusedLocationProviderClient(context)
+            withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine<Location?> { continuation ->
+                    fusedClient.lastLocation
+                        .addOnSuccessListener { loc ->
+                            if (continuation.isActive) continuation.resume(loc)
+                        }
+                        .addOnFailureListener {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                }
+            }
+        }.getOrNull()
+    }
+
+    /**
      * Adds geofences around registered mosques with NEVER_EXPIRE and 0 responsiveness.
      */
     @SuppressLint("MissingPermission")
     fun addMosqueGeofences(
         context: Context,
         mosques: List<MosqueEntity>,
-        expirationMillis: Long = Geofence.NEVER_EXPIRE
+        expirationMillis: Long = Geofence.NEVER_EXPIRE,
+        totalActiveCount: Int = mosques.size
     ) {
         if (mosques.isEmpty()) {
             Log.d(TAG, "No mosques to register in Geofence.")
@@ -670,7 +741,7 @@ object MosqueGeofenceManager {
                                 .putBoolean(KEY_IS_GEOFENCE_ACTIVE, true)
                                 .putStringSet(KEY_REGISTERED_GEOFENCE_IDS, newRegisteredIds)
                                 .apply()
-                            recordSystemStatus(context, "${geofenceList.size} cami çiti aktif")
+                            recordSystemStatus(context, formatActiveGeofencesStatus(geofenceList.size, totalActiveCount))
                         }
                         .addOnFailureListener { e ->
                             Log.e(TAG, "Failed to register geofences", e)
@@ -764,12 +835,110 @@ object MosqueGeofenceManager {
             val activeMosques = if (isEnabled) db.mosqueDao().getActiveMosques() else emptyList()
 
             if (isEnabled && activeMosques.isNotEmpty()) {
-                addMosqueGeofences(context, activeMosques, expirationMillis = Geofence.NEVER_EXPIRE)
+                val refLoc = if (activeMosques.size > MAX_ACTIVE_GEOFENCES) {
+                    getLastLocationQuick(context, timeoutMs = 1000L)
+                } else {
+                    null
+                }
+                if (refLoc != null) {
+                    getPrefs(context).edit()
+                        .putFloat(KEY_LAST_SYNC_LAT, refLoc.latitude.toFloat())
+                        .putFloat(KEY_LAST_SYNC_LON, refLoc.longitude.toFloat())
+                        .apply()
+                }
+                val selected = selectMosquesForGeofencing(
+                    mosques = activeMosques,
+                    refLat = refLoc?.latitude,
+                    refLon = refLoc?.longitude,
+                    limit = MAX_ACTIVE_GEOFENCES
+                )
+                addMosqueGeofences(
+                    context = context,
+                    mosques = selected,
+                    expirationMillis = Geofence.NEVER_EXPIRE,
+                    totalActiveCount = activeMosques.size
+                )
             } else {
                 removeMosqueGeofences(context)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error in syncMosqueGeofences", e)
+        }
+    }
+
+    /**
+     * Reconciles silence state across time-based silence, mosque mode safety timeout,
+     * and temporary location lock exit geofence (e.g. after reboot or app resume).
+     */
+    const val SAFETY_TIMEOUT_MIN_REMAINING_MILLIS = 30 * 60 * 1000L
+    const val SAFETY_TIMEOUT_EXTEND_MILLIS = 45 * 60 * 1000L
+
+    internal fun resolveSafetyTimeoutMillis(
+        nowMillis: Long,
+        savedTimeoutMillis: Long
+    ): Long? {
+        return when {
+            savedTimeoutMillis <= nowMillis -> nowMillis + DEFAULT_SAFETY_TIMEOUT_MILLIS
+            (savedTimeoutMillis - nowMillis) < SAFETY_TIMEOUT_MIN_REMAINING_MILLIS ->
+                nowMillis + SAFETY_TIMEOUT_EXTEND_MILLIS
+            else -> null
+        }
+    }
+
+    suspend fun reconcileSilenceState(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis(),
+        forceReregisterTempGeofence: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        try {
+            // 1. Time-based silence session
+            if (PrayerTimeSilenceManager.isSessionActiveRaw(context)) {
+                val endMillis = PrayerTimeSilenceManager.getRawActiveEndMillis(context)
+                val prayerName = PrayerTimeSilenceManager.getRawActivePrayerName(context) ?: "Namaz Vakti"
+                if (endMillis > 0L && nowMillis >= endMillis) {
+                    PrayerTimeSilenceManager.endSilenceSession(
+                        context = context,
+                        reason = "Süre doldu (yeniden eşitleme)"
+                    )
+                } else if (endMillis > nowMillis) {
+                    PrayerTimeSilenceManager.scheduleEndAlarm(context, endMillis, prayerName)
+                }
+            }
+
+            // 2. Mosque mode safety timeout
+            val prefs = getPrefs(context)
+            val mutedByMosque = prefs.getBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+            val tempLocked = isTempLocationLocked(context)
+            if (mutedByMosque && !tempLocked) {
+                val savedTimeout = prefs.getLong(MosqueModeAlarmReceiver.KEY_SAFETY_TIMEOUT_MILLIS, 0L)
+                val savedPrayer = prefs.getString(MosqueModeAlarmReceiver.KEY_SAFETY_TIMEOUT_PRAYER_NAME, null) ?: "Namaz"
+                val effectiveTimeout = if (savedTimeout > 0L) {
+                    savedTimeout
+                } else {
+                    val lastMute = prefs.getLong(KEY_LAST_MUTE_TIME_MILLIS, 0L)
+                    lastMute + DEFAULT_SAFETY_TIMEOUT_MILLIS
+                }
+                if (nowMillis >= effectiveTimeout) {
+                    clearInsideMosqueIds(context)
+                    restoreDeviceSound(
+                        context = context,
+                        reason = "Güvenlik zaman aşımı (yeniden eşitleme)"
+                    )
+                    MosqueModeAlarmReceiver.cancelSafetyTimeout(context)
+                } else {
+                    MosqueModeAlarmReceiver.scheduleSafetyTimeout(context, effectiveTimeout, savedPrayer)
+                }
+            }
+
+            // 3. Temp location lock: re-register exit geofence without modifying ringer mode
+            if (tempLocked) {
+                SilenceController.reregisterTempExitGeofenceIfLocked(
+                    context = context,
+                    force = forceReregisterTempGeofence
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in reconcileSilenceState", e)
         }
     }
 
@@ -817,7 +986,8 @@ object MosqueGeofenceManager {
         vibrateOnly: Boolean = true,
         mosqueName: String? = null,
         mosqueId: Long? = null,
-        forceSilence: Boolean = false
+        forceSilence: Boolean = false,
+        scheduleSafetyTimeoutIfMissing: Boolean = true
     ): Boolean {
         try {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -874,8 +1044,34 @@ object MosqueGeofenceManager {
                     return true
                 }
                 MuteDecision.MUTE -> {
-                    // If phone is already silent/vibrate by user prior to entry
+                    // If phone is already silent/vibrate prior to entry
                     if (currentRingerMode != AudioManager.RINGER_MODE_NORMAL && !forceSilence) {
+                        if (PrayerTimeSilenceManager.isHoldingMute(context)) {
+                            val sessionPrevMode = PrayerTimeSilenceManager.getPreviousRingerMode(context)
+                            Log.d(TAG, "Phone is muted by time-based silence; taking over with mosque mode (prev=$sessionPrevMode).")
+                            prefs.edit()
+                                .putBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, true)
+                                .putInt(KEY_PREVIOUS_RINGER_MODE, sessionPrevMode)
+                                .putBoolean(KEY_IS_SILENCED, true)
+                                .putString(KEY_ACTIVE_MOSQUE_NAME, mosqueName ?: "Cami")
+                                .putLong(KEY_LAST_MUTE_TIME_MILLIS, now)
+                                .putLong(KEY_LAST_MUTED_MOSQUE_ID, enteringId)
+                                .apply()
+                            if (scheduleSafetyTimeoutIfMissing && !isTempLocationLocked(context)) {
+                                val savedTimeout = prefs.getLong(MosqueModeAlarmReceiver.KEY_SAFETY_TIMEOUT_MILLIS, 0L)
+                                val nextTimeout = resolveSafetyTimeoutMillis(now, savedTimeout)
+                                if (nextTimeout != null) {
+                                    MosqueModeAlarmReceiver.scheduleSafetyTimeout(
+                                        context = context,
+                                        timeoutMillis = nextTimeout,
+                                        prayerName = mosqueName ?: "Namaz"
+                                    )
+                                }
+                            }
+                            showMosqueActiveNotification(context, mosqueName ?: "Cami", currentRingerMode == AudioManager.RINGER_MODE_VIBRATE)
+                            recordDiagnosticStatus(context, mosqueName ?: "Cami", "Sessize alındı (vakit oturumu devralındı)")
+                            return true
+                        }
                         Log.d(TAG, "Phone already in silent/vibrate by user (ringerMode=$currentRingerMode). Preserving user mode.")
                         prefs.edit()
                             .putBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, false)
@@ -905,6 +1101,18 @@ object MosqueGeofenceManager {
                             editor.putInt(KEY_PREVIOUS_RINGER_MODE, currentRingerMode)
                         }
                         editor.apply()
+
+                        if (scheduleSafetyTimeoutIfMissing && !forceSilence && !isTempLocationLocked(context)) {
+                            val savedTimeout = prefs.getLong(MosqueModeAlarmReceiver.KEY_SAFETY_TIMEOUT_MILLIS, 0L)
+                            val nextTimeout = resolveSafetyTimeoutMillis(now, savedTimeout)
+                            if (nextTimeout != null) {
+                                MosqueModeAlarmReceiver.scheduleSafetyTimeout(
+                                    context = context,
+                                    timeoutMillis = nextTimeout,
+                                    prayerName = mosqueName ?: "Namaz"
+                                )
+                            }
+                        }
 
                         triggerVibrationConfirmation(context)
                         showMosqueActiveNotification(context, mosqueName ?: "Cami", vibrateOnly)
@@ -981,6 +1189,7 @@ object MosqueGeofenceManager {
                 .remove(KEY_ACTIVE_MOSQUE_NAME)
                 .apply()
 
+            MosqueModeAlarmReceiver.cancelSafetyTimeout(context)
             dismissMosqueActiveNotification(context)
             recordDiagnosticStatus(context, "Cami", "Ses açıldı")
             Log.d(TAG, "Device sound restored ($reason)")
@@ -1152,12 +1361,22 @@ object MosqueGeofenceManager {
                         .putFloat(KEY_TEMP_LOCATION_LON, longitude.toFloat())
                         .apply()
 
-                    silenceDevice(context, vibrateOnly = true, mosqueName = "Konum Kilidi (60m)")
+                    silenceDevice(
+                        context = context,
+                        vibrateOnly = true,
+                        mosqueName = "Konum Kilidi (60m)",
+                        scheduleSafetyTimeoutIfMissing = false
+                    )
                     onResult?.invoke(true, "Konum kilitlendi ve sessize alındı. 60m uzaklaşınca ses açılacak.")
                 }
                 .addOnFailureListener { e ->
                     Log.e(TAG, "Geofence lock failed, applying direct silence fallback", e)
-                    silenceDevice(context, vibrateOnly = true, mosqueName = "Konum Kilidi")
+                    silenceDevice(
+                        context = context,
+                        vibrateOnly = true,
+                        mosqueName = "Konum Kilidi",
+                        scheduleSafetyTimeoutIfMissing = false
+                    )
                     getPrefs(context).edit().putBoolean(KEY_IS_TEMP_LOCATION_LOCKED, true).apply()
                     onResult?.invoke(true, "Telefon sessize alındı.")
                 }
@@ -1181,7 +1400,12 @@ object MosqueGeofenceManager {
         if (location != null) {
             lockCurrentLocationAndSilence(context, location.latitude, location.longitude, onResult)
         } else {
-            silenceDevice(context, vibrateOnly = true, mosqueName = "Konum Kilidi")
+            silenceDevice(
+                context = context,
+                vibrateOnly = true,
+                mosqueName = "Konum Kilidi",
+                scheduleSafetyTimeoutIfMissing = false
+            )
             getPrefs(context).edit().putBoolean(KEY_IS_TEMP_LOCATION_LOCKED, true).apply()
             onResult?.invoke(true, "Konum alınamadı, ancak telefon güvenle sessize alındı.")
         }

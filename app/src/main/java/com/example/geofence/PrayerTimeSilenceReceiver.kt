@@ -30,6 +30,17 @@ class PrayerTimeSilenceReceiver : BroadcastReceiver() {
         const val EXTRA_PRAYER_NAME = "extra_silence_prayer_name"
         const val EXTRA_DURATION_MINUTES = "extra_silence_duration_minutes"
         const val EXTRA_PRAYER_TIME_STR = "extra_silence_prayer_time_str"
+        const val EXTRA_PLANNED_TRIGGER_MILLIS = "extra_planned_trigger_millis"
+
+        const val MAX_LATENESS_MILLIS = 10 * 60_000L
+
+        internal fun isAlarmTooLate(
+            plannedMillis: Long,
+            nowMillis: Long,
+            maxLatenessMillis: Long = MAX_LATENESS_MILLIS
+        ): Boolean {
+            return plannedMillis > 0L && (nowMillis - plannedMillis) > maxLatenessMillis
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -41,25 +52,30 @@ class PrayerTimeSilenceReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     ACTION_START_TIME_SILENCE -> {
-                        val prayerKey = intent.getStringExtra(EXTRA_PRAYER_KEY)
-                        val prayer = SilencePrayer.fromKey(prayerKey)
-                        if (prayer != null && PrayerTimeSilenceManager.isMasterEnabled(context)) {
-                            val isPrayerEnabled = PrayerTimeSilenceManager.isPrayerEnabled(context, prayer)
-                            val daysCsv = PrayerTimeSilenceManager.getPrayerDays(context, prayer)
-                            val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-                            val isTodayEnabled = PrayerTimeSilenceManager.isDayEnabled(todayDow, daysCsv)
+                        val plannedMillis = intent.getLongExtra(EXTRA_PLANNED_TRIGGER_MILLIS, 0L)
+                        if (isAlarmTooLate(plannedMillis, System.currentTimeMillis())) {
+                            Log.w(TAG, "ACTION_START_TIME_SILENCE arrived >10 min late; skipping silence and rescheduling")
+                        } else {
+                            val prayerKey = intent.getStringExtra(EXTRA_PRAYER_KEY)
+                            val prayer = SilencePrayer.fromKey(prayerKey)
+                            if (prayer != null && PrayerTimeSilenceManager.isMasterEnabled(context)) {
+                                val isPrayerEnabled = PrayerTimeSilenceManager.isPrayerEnabled(context, prayer)
+                                val daysCsv = PrayerTimeSilenceManager.getPrayerDays(context, prayer)
+                                val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+                                val isTodayEnabled = PrayerTimeSilenceManager.isDayEnabled(todayDow, daysCsv)
 
-                            if (isPrayerEnabled && isTodayEnabled) {
-                                val duration = PrayerTimeSilenceManager.getPrayerDurationMinutes(context, prayer)
-                                PrayerTimeSilenceManager.activateSilenceSession(
-                                    context = context,
-                                    prayerName = prayer.displayName,
-                                    durationMinutes = duration,
-                                    vibrateOnly = PrayerTimeSilenceManager.isVibrateOnly(context)
-                                )
-                                WidgetUpdateHelper.updateAll(context)
-                            } else {
-                                Log.d(TAG, "Skipping ${prayer.displayName}: enabled=$isPrayerEnabled, todayEnabled=$isTodayEnabled")
+                                if (isPrayerEnabled && isTodayEnabled) {
+                                    val duration = PrayerTimeSilenceManager.getPrayerDurationMinutes(context, prayer)
+                                    PrayerTimeSilenceManager.activateSilenceSession(
+                                        context = context,
+                                        prayerName = prayer.displayName,
+                                        durationMinutes = duration,
+                                        vibrateOnly = PrayerTimeSilenceManager.isVibrateOnly(context)
+                                    )
+                                    WidgetUpdateHelper.updateAll(context)
+                                } else {
+                                    Log.d(TAG, "Skipping ${prayer.displayName}: enabled=$isPrayerEnabled, todayEnabled=$isTodayEnabled")
+                                }
                             }
                         }
                         // Bir sonraki gün/vakit için alarmları yenile

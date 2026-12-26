@@ -28,6 +28,7 @@ object SpecialReminderScheduler {
 
     const val EXTRA_MINUTES_BEFORE = "extra_minutes_before"
     const val EXTRA_TARGET_TIME = "extra_target_time"
+    const val EXTRA_PLANNED_TRIGGER_MILLIS = "extra_planned_trigger_millis"
 
     const val RC_SAHUR = 71001
     const val RC_IFTAR = 71002
@@ -161,6 +162,7 @@ object SpecialReminderScheduler {
         val intent = Intent(context, SpecialReminderReceiver::class.java).apply {
             this.action = action
             putExtra(EXTRA_MINUTES_BEFORE, minutesBefore)
+            putExtra(EXTRA_PLANNED_TRIGGER_MILLIS, triggerAtMillis)
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -169,16 +171,7 @@ object SpecialReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-            }
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Exact alarm denied for $action, falling back to inexact", e)
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-        }
+        ReliableAlarm.schedule(context, triggerAtMillis, pi)
     }
 
     private fun cancelAlarm(

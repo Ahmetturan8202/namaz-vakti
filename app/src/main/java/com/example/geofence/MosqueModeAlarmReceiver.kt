@@ -47,13 +47,13 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
 
         const val REQUEST_CODE_PREPARATION_BASE = 5000
         const val REQUEST_CODE_SAFETY_TIMEOUT = 5999
+        const val KEY_SAFETY_TIMEOUT_MILLIS = "key_safety_timeout_millis"
+        const val KEY_SAFETY_TIMEOUT_PRAYER_NAME = "key_safety_timeout_prayer_name"
 
         /**
          * Schedules safety timeout 45 minutes after prayer time.
          */
         fun scheduleSafetyTimeout(context: Context, timeoutMillis: Long, prayerName: String) {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
             val intent = Intent(context, MosqueModeAlarmReceiver::class.java).apply {
                 action = ACTION_MOSQUE_MODE_TIMEOUT
                 putExtra(EXTRA_PRAYER_NAME, prayerName)
@@ -62,20 +62,16 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = PendingIntent.getBroadcast(context, REQUEST_CODE_SAFETY_TIMEOUT, intent, flags)
 
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeoutMillis, pendingIntent)
-                } else {
-                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, timeoutMillis, pendingIntent)
-                }
-                Log.d(TAG, "Safety Timeout scheduled for: ${Date(timeoutMillis)} (45 mins after $prayerName)")
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to schedule safety timeout alarm", e)
-            }
+            com.example.alarm.ReliableAlarm.schedule(context, timeoutMillis, pendingIntent)
+            MosqueGeofenceManager.getPrefs(context).edit()
+                .putLong(KEY_SAFETY_TIMEOUT_MILLIS, timeoutMillis)
+                .putString(KEY_SAFETY_TIMEOUT_PRAYER_NAME, prayerName)
+                .apply()
+            Log.d(TAG, "Safety Timeout scheduled for: ${Date(timeoutMillis)} (45 mins after $prayerName)")
         }
 
         fun cancelSafetyTimeout(context: Context) {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             val intent = Intent(context, MosqueModeAlarmReceiver::class.java).apply {
                 action = ACTION_MOSQUE_MODE_TIMEOUT
             }
@@ -86,8 +82,12 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
             if (pendingIntent != null) {
-                alarmManager.cancel(pendingIntent)
+                alarmManager?.cancel(pendingIntent)
             }
+            MosqueGeofenceManager.getPrefs(context).edit()
+                .remove(KEY_SAFETY_TIMEOUT_MILLIS)
+                .remove(KEY_SAFETY_TIMEOUT_PRAYER_NAME)
+                .apply()
         }
     }
 

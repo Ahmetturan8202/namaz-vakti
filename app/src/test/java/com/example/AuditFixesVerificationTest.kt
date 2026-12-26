@@ -104,11 +104,13 @@ class AuditFixesVerificationTest {
     fun prayerRepository_currentDateFlow_handlesDstTransitionsExactly() = runBlocking {
         val berlin = ZoneId.of("Europe/Berlin")
 
-        // Spring forward: 2026-03-29 clocks jump 02:00 -> 03:00 (22h from 01:00 to next midnight)
+        // Spring forward: 2026-03-29 clocks jump 02:00 -> 03:00; poll delay capped at 30s,
+        // same-day poll emits no duplicate, and near-midnight delay uses exact remaining time.
         val springDelays = mutableListOf<Long>()
         var springIdx = 0
         val springDates = listOf(
             LocalDateTime.of(2026, 3, 29, 1, 0),
+            LocalDateTime.of(2026, 3, 29, 23, 59, 45),
             LocalDateTime.of(2026, 3, 30, 0, 0)
         )
         val springEmissions = PrayerRepository.currentDateFlow(
@@ -118,13 +120,15 @@ class AuditFixesVerificationTest {
             zoneId = berlin
         ).toList()
         assertEquals(listOf("2026-03-29", "2026-03-30"), springEmissions)
-        assertEquals(listOf(22L * 3_600_000L + 250L), springDelays)
+        assertEquals(listOf(PrayerRepository.MAX_DATE_FLOW_POLL_MILLIS, 15_250L), springDelays)
 
-        // Fall back: 2026-10-25 clocks repeat 02:00-03:00 (24h from 01:00 to next midnight)
+        // Fall back: 2026-10-25 clocks repeat 02:00-03:00; poll delay capped at 30s with no duplicate emission.
         val fallDelays = mutableListOf<Long>()
         var fallIdx = 0
         val fallDates = listOf(
             LocalDateTime.of(2026, 10, 25, 1, 0),
+            LocalDateTime.of(2026, 10, 25, 2, 30),
+            LocalDateTime.of(2026, 10, 25, 23, 59, 50),
             LocalDateTime.of(2026, 10, 26, 0, 0)
         )
         val fallEmissions = PrayerRepository.currentDateFlow(
@@ -134,7 +138,14 @@ class AuditFixesVerificationTest {
             zoneId = berlin
         ).toList()
         assertEquals(listOf("2026-10-25", "2026-10-26"), fallEmissions)
-        assertEquals(listOf(24L * 3_600_000L + 250L), fallDelays)
+        assertEquals(
+            listOf(
+                PrayerRepository.MAX_DATE_FLOW_POLL_MILLIS,
+                PrayerRepository.MAX_DATE_FLOW_POLL_MILLIS,
+                10_250L
+            ),
+            fallDelays
+        )
     }
 
     @Test

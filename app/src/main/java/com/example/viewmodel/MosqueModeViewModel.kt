@@ -101,11 +101,14 @@ class MosqueModeViewModel(
 
     init {
         viewModelScope.launch {
-            val s = database.alarmSettingsDao().getSettings() ?: AlarmSettingsEntity()
-            _settings.value = s
             _geofenceRadius.value = MosqueGeofenceManager.getGeofenceRadius(application)
             _geofenceDwellSeconds.value = MosqueGeofenceManager.getGeofenceDwellSeconds(application)
             refreshTimeSilenceConfig()
+        }
+        viewModelScope.launch {
+            database.alarmSettingsDao().getSettingsFlow().collect { s ->
+                _settings.value = s ?: AlarmSettingsEntity()
+            }
         }
     }
 
@@ -276,9 +279,9 @@ class MosqueModeViewModel(
         MosqueGeofenceManager.setGeofenceRadius(context, rounded)
 
         viewModelScope.launch {
-            val current = _settings.value ?: AlarmSettingsEntity()
-            val updated = current.copy(mosqueModeRadiusMeters = rounded)
-            database.alarmSettingsDao().insertOrUpdate(updated)
+            val updated = com.example.data.repository.PrayerRepository.mutateSettings(database) { current ->
+                current.copy(mosqueModeRadiusMeters = rounded)
+            }
             _settings.value = updated
             syncGeofences()
         }
@@ -300,9 +303,9 @@ class MosqueModeViewModel(
 
     fun toggleMosqueMode(enabled: Boolean) {
         viewModelScope.launch {
-            val current = _settings.value ?: AlarmSettingsEntity()
-            val updated = current.copy(mosqueModeEnabled = enabled)
-            database.alarmSettingsDao().insertOrUpdate(updated)
+            val updated = com.example.data.repository.PrayerRepository.mutateSettings(database) { current ->
+                current.copy(mosqueModeEnabled = enabled)
+            }
             _settings.value = updated
 
             val context = getApplication<Application>()
@@ -340,9 +343,9 @@ class MosqueModeViewModel(
     fun setVibrateOnly(vibrateOnly: Boolean) {
         com.example.geofence.SilenceController.setVibrateOnlyPreference(getApplication(), vibrateOnly)
         viewModelScope.launch {
-            val current = _settings.value ?: AlarmSettingsEntity()
-            val updated = current.copy(mosqueModeVibrateOnly = vibrateOnly)
-            database.alarmSettingsDao().insertOrUpdate(updated)
+            val updated = com.example.data.repository.PrayerRepository.mutateSettings(database) { current ->
+                current.copy(mosqueModeVibrateOnly = vibrateOnly)
+            }
             _settings.value = updated
         }
     }

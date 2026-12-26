@@ -21,12 +21,26 @@ import com.example.service.AlarmService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val STANDARD_CHANNEL_ID = NotificationHelper.CHANNEL_ID_PRAYER_REMINDER
         const val ACTION_DISMISS_NOTIFICATION = "com.example.ACTION_DISMISS_NOTIFICATION"
+        const val WIDGET_UPDATE_TIMEOUT_MILLIS = 8_000L
+
+        internal suspend fun runPostAlarmTasks(
+            reschedule: suspend () -> Unit,
+            updateWidgets: suspend () -> Unit,
+            widgetTimeoutMillis: Long = WIDGET_UPDATE_TIMEOUT_MILLIS
+        ): Boolean {
+            reschedule()
+            return withTimeoutOrNull(widgetTimeoutMillis) {
+                updateWidgets()
+                true
+            } ?: false
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -121,24 +135,40 @@ class AlarmReceiver : BroadcastReceiver() {
                     showStandardPrayerNotification(context, prayerName, prayerTime, offsetMinutes, soundUri, prayerMode, channelId)
                 }
 
-                // Reschedule ONLY the triggered alarm for upcoming days in background (skip if this is a test alarm)
+                // Reschedule the triggered alarm BEFORE updating widgets so slow widget fetches cannot drop the next alarm
                 val isTest = prayerName.contains("Test", ignoreCase = true)
-                if (!isTest && triggeredRequestCode >= 0) {
-                    val db = AppDatabase.getInstance(context)
-                    val settings = db.alarmSettingsDao().getSettings()
-                    val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                        .format(java.util.Calendar.getInstance().time)
-                    val allDays = db.prayerDao().getAllDays()
-                    val daysMap = allDays.associateBy { it.date }
-                    val anchorDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
-                    if (anchorDay != null && settings != null) {
-                        AlarmScheduler.rescheduleTriggeredAlarm(
-                            context = context,
-                            requestCode = triggeredRequestCode,
-                            todayEntity = anchorDay,
-                            settings = settings,
-                            daysMap = daysMap
-                        )
+                if (!isTest) {
+                    val completed = runPostAlarmTasks(
+                        reschedule = {
+                            if (triggeredRequestCode >= 0) {
+                                val db = AppDatabase.getInstance(context)
+                                val settings = db.alarmSettingsDao().getSettings()
+                                val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                    .format(java.util.Calendar.getInstance().time)
+                                val allDays = db.prayerDao().getAllDays()
+                                val daysMap = allDays.associateBy { it.date }
+                                val anchorDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
+                                if (anchorDay != null && settings != null) {
+                                    AlarmScheduler.rescheduleTriggeredAlarm(
+                                        context = context,
+                                        requestCode = triggeredRequestCode,
+                                        todayEntity = anchorDay,
+                                        settings = settings,
+                                        daysMap = daysMap
+                                    )
+                                }
+                            }
+                        },
+                        updateWidgets = {
+                            runCatching {
+                                com.example.widget.WidgetUpdateHelper.updateAllSuspend(context)
+                            }.onFailure {
+                                Log.w("AlarmReceiver", "Failed updating widgets on prayer alarm", it)
+                            }
+                        }
+                    )
+                    if (!completed) {
+                        Log.w("AlarmReceiver", "Widget update timed out after ${WIDGET_UPDATE_TIMEOUT_MILLIS}ms")
                     }
                 }
             } catch (e: Exception) {

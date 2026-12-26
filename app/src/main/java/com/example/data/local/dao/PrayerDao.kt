@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.data.local.entity.PrayerDayEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -38,4 +39,10 @@ interface PrayerDao {
 
     @Query("DELETE FROM prayer_days")
     suspend fun clearAll()
+
+    @Transaction
+    suspend fun replaceAll(days: List<PrayerDayEntity>) {
+        clearAll()
+        insertDays(days)
+    }
 }

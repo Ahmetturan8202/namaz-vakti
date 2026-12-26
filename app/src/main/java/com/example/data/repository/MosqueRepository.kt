@@ -47,6 +47,7 @@ class MosqueRepository(
         radiusMeters: Float = 100f,
         isEnabled: Boolean = true
     ): Long = withContext(Dispatchers.IO) {
+        removeDeletedMosqueCoordNear(context, latitude, longitude)
         val safeAddress = when {
             address.isBlank() || address.startsWith("Koordinat:") || address.startsWith("Enlem:") -> "100m sanal çit"
             else -> address
@@ -74,10 +75,15 @@ class MosqueRepository(
     }
 
     suspend fun deleteMosque(mosque: MosqueEntity) = withContext(Dispatchers.IO) {
+        recordDeletedMosqueCoord(context, mosque.latitude, mosque.longitude)
         mosqueDao.delete(mosque)
     }
 
     suspend fun deleteMosqueById(id: Long) = withContext(Dispatchers.IO) {
+        val existing = mosqueDao.getMosqueById(id)
+        if (existing != null) {
+            recordDeletedMosqueCoord(context, existing.latitude, existing.longitude)
+        }
         mosqueDao.deleteById(id)
     }
 
@@ -375,10 +381,10 @@ class MosqueRepository(
         val existing = mosqueDao.getAllMosques()
         val discoveredMosques = mutableListOf<MosqueSearchResult>()
 
-        // 1. Koordinat varsa Overpass ile geniş çevredeki (5km) tüm gerçek camileri çek
+        // 1. Koordinat varsa Overpass ile geniş çevredeki (5km) gerçek camileri çek (limit 400, en yakın 60 eklenecek)
         if (userLat != null && userLon != null) {
             try {
-                val query = """[out:json][timeout:20];(node["amenity"="place_of_worship"]["religion"="muslim"](around:5000,$userLat,$userLon);way["amenity"="place_of_worship"]["religion"="muslim"](around:5000,$userLat,$userLon););out center 60;"""
+                val query = """[out:json][timeout:20];(node["amenity"="place_of_worship"]["religion"="muslim"](around:5000,$userLat,$userLon);way["amenity"="place_of_worship"]["religion"="muslim"](around:5000,$userLat,$userLon););out center 400;"""
                 val response = MosqueApiFactory.overpassApi.getNearby(query)
                 for (element in response.elements) {
                     val lat = element.lat ?: element.center?.lat
@@ -426,38 +432,178 @@ class MosqueRepository(
             }
         }
 
-        // 3. Mevcut veritabanındaki camilerle karşılaştır ve mükerrer kayıtları engelle
+        // 3. Silinmişleri çıkar, mesafeye göre en yakın 60 adayı seç, ardından mükerrer olmayanları ekle
+        val deletedCoords = getDeletedMosqueCoords(context)
+        val candidatesToInsert = selectAutoImportCandidates(
+            discovered = discoveredMosques,
+            deletedCoords = deletedCoords,
+            existing = existing,
+            limit = AUTO_IMPORT_MAX_ADD
+        )
         var addedCount = 0
-        val uniqueDiscovered = discoveredMosques.distinctBy {
-            it.name.lowercase(Locale.ROOT) to (it.latitude * 1000).toInt()
+
+        for (item in candidatesToInsert) {
+            val entity = MosqueEntity(
+                name = item.name,
+                latitude = item.latitude,
+                longitude = item.longitude,
+                address = item.displaySubtitle.ifBlank {
+                    if (cleanDistrict.isNotBlank()) "$cleanDistrict, $cleanCity" else cleanCity
+                },
+                radiusMeters = 100f,
+                isEnabled = true
+            )
+            mosqueDao.insert(entity)
+            addedCount++
         }
 
-        for (item in uniqueDiscovered) {
-            val isDuplicate = existing.any { ex ->
-                val nameMatch = ex.name.equals(item.name, ignoreCase = true)
-                val distArr = FloatArray(1)
-                Location.distanceBetween(ex.latitude, ex.longitude, item.latitude, item.longitude, distArr)
-                nameMatch || distArr[0] < 50f
-            }
-
-            if (!isDuplicate) {
-                mosqueDao.insert(
-                    MosqueEntity(
-                        name = item.name,
-                        latitude = item.latitude,
-                        longitude = item.longitude,
-                        address = item.displaySubtitle.ifBlank {
-                            if (cleanDistrict.isNotBlank()) "$cleanDistrict, $cleanCity" else cleanCity
-                        },
-                        radiusMeters = 100f,
-                        isEnabled = true
-                    )
-                )
-                addedCount++
+        if (addedCount >= 1) {
+            runCatching {
+                MosqueGeofenceManager.syncMosqueGeofences(context)
+                val settings = database.alarmSettingsDao().getSettings()
+                if (settings?.mosqueModeEnabled == true) {
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                    if (alarmManager != null) {
+                        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+                        val allDays = database.prayerDao().getAllDays()
+                        val daysMap = allDays.associateBy { it.date }
+                        val anchorDay = database.prayerDao().getDay(todayStr) ?: database.prayerDao().getLatestDay()
+                        if (anchorDay != null) {
+                            com.example.alarm.AlarmScheduler.scheduleMosqueModeAlarms(
+                                context = context,
+                                alarmManager = alarmManager,
+                                todayEntity = anchorDay,
+                                settings = settings,
+                                daysMap = daysMap,
+                                hasActiveMosquesOverride = true
+                            )
+                        }
+                    }
+                }
+            }.onFailure {
+                Log.w("MosqueRepository", "Failed syncing geofences/alarms after auto-import", it)
             }
         }
 
         Log.d("MosqueRepository", "Auto-imported $addedCount new mosques for $cleanDistrict, $cleanCity")
         addedCount
+    }
+
+    companion object {
+        private const val DELETED_PREFS_NAME = "deleted_auto_mosques_prefs"
+        private const val KEY_DELETED_COORDS = "deleted_coords"
+        const val AUTO_IMPORT_MAX_ADD = 60
+        const val MAX_DELETED_MOSQUE_COORDS = 300
+        const val DUPLICATE_DISTANCE_METERS = 50f
+        const val DUPLICATE_SAME_NAME_DISTANCE_METERS = 300f
+
+        internal fun selectAutoImportCandidates(
+            discovered: List<MosqueSearchResult>,
+            deletedCoords: List<Pair<Double, Double>>,
+            existing: List<MosqueEntity>,
+            limit: Int = AUTO_IMPORT_MAX_ADD
+        ): List<MosqueSearchResult> {
+            val closestCandidates = discovered
+                .sortedBy { it.distanceMeters ?: Float.MAX_VALUE }
+                .filterNot { isCoordInDeletedList(deletedCoords, it.latitude, it.longitude) }
+                .take(limit)
+
+            val knownCoords = existing.map { Triple(it.name, it.latitude, it.longitude) }.toMutableList()
+            val selected = mutableListOf<MosqueSearchResult>()
+            for (candidate in closestCandidates) {
+                val isDuplicate = knownCoords.any { (exName, exLat, exLon) ->
+                    isDuplicateMosque(
+                        existingName = exName,
+                        existingLat = exLat,
+                        existingLon = exLon,
+                        candidateName = candidate.name,
+                        candidateLat = candidate.latitude,
+                        candidateLon = candidate.longitude
+                    )
+                }
+                if (!isDuplicate) {
+                    selected.add(candidate)
+                    knownCoords.add(Triple(candidate.name, candidate.latitude, candidate.longitude))
+                }
+            }
+            return selected
+        }
+
+        internal fun isDuplicateMosque(
+            existingName: String,
+            existingLat: Double,
+            existingLon: Double,
+            candidateName: String,
+            candidateLat: Double,
+            candidateLon: Double
+        ): Boolean {
+            val distArr = FloatArray(1)
+            Location.distanceBetween(existingLat, existingLon, candidateLat, candidateLon, distArr)
+            val dist = distArr[0]
+            if (dist < DUPLICATE_DISTANCE_METERS) return true
+            val trLocale = Locale.forLanguageTag("tr")
+            val sameName = existingName.trim().lowercase(trLocale) == candidateName.trim().lowercase(trLocale)
+            return sameName && dist < DUPLICATE_SAME_NAME_DISTANCE_METERS
+        }
+
+        internal fun isCoordInDeletedList(
+            coords: List<Pair<Double, Double>>,
+            lat: Double,
+            lon: Double,
+            thresholdMeters: Float = DUPLICATE_DISTANCE_METERS
+        ): Boolean {
+            val distArr = FloatArray(1)
+            return coords.any { (dLat, dLon) ->
+                Location.distanceBetween(dLat, dLon, lat, lon, distArr)
+                distArr[0] < thresholdMeters
+            }
+        }
+
+        internal fun getDeletedMosqueCoords(context: Context): List<Pair<Double, Double>> {
+            val raw = context.getSharedPreferences(DELETED_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_DELETED_COORDS, null)
+                ?: return emptyList()
+            if (raw.isBlank()) return emptyList()
+            return raw.split(";").mapNotNull { entry ->
+                val parts = entry.split(",")
+                if (parts.size == 2) {
+                    val lat = parts[0].toDoubleOrNull()
+                    val lon = parts[1].toDoubleOrNull()
+                    if (lat != null && lon != null) lat to lon else null
+                } else {
+                    null
+                }
+            }
+        }
+
+        private fun saveDeletedMosqueCoords(context: Context, coords: List<Pair<Double, Double>>) {
+            val capped = coords.takeLast(MAX_DELETED_MOSQUE_COORDS)
+            val serialized = capped.joinToString(";") { (lat, lon) -> "$lat,$lon" }
+            context.getSharedPreferences(DELETED_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_DELETED_COORDS, serialized)
+                .apply()
+        }
+
+        internal fun recordDeletedMosqueCoord(context: Context, lat: Double, lon: Double) {
+            val current = getDeletedMosqueCoords(context).toMutableList()
+            if (!isCoordInDeletedList(current, lat, lon)) {
+                current.add(lat to lon)
+                saveDeletedMosqueCoords(context, current)
+            }
+        }
+
+        internal fun removeDeletedMosqueCoordNear(context: Context, lat: Double, lon: Double) {
+            val current = getDeletedMosqueCoords(context)
+            if (current.isEmpty()) return
+            val distArr = FloatArray(1)
+            val filtered = current.filterNot { (dLat, dLon) ->
+                Location.distanceBetween(dLat, dLon, lat, lon, distArr)
+                distArr[0] < DUPLICATE_DISTANCE_METERS
+            }
+            if (filtered.size != current.size) {
+                saveDeletedMosqueCoords(context, filtered)
+            }
+        }
     }
 }

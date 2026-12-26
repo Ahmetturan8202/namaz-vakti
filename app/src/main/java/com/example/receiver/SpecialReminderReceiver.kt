@@ -37,6 +37,16 @@ class SpecialReminderReceiver : BroadcastReceiver() {
 
         private const val TAG = "SpecialReminderReceiver"
 
+        const val MAX_LATENESS_MILLIS = 30 * 60_000L
+
+        internal fun isAlarmTooLate(
+            plannedMillis: Long,
+            nowMillis: Long,
+            maxLatenessMillis: Long = MAX_LATENESS_MILLIS
+        ): Boolean {
+            return plannedMillis > 0L && (nowMillis - plannedMillis) > maxLatenessMillis
+        }
+
         private fun canPostNotifications(context: Context): Boolean {
             return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(
@@ -78,16 +88,21 @@ class SpecialReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val minutesBefore = intent.getIntExtra(SpecialReminderScheduler.EXTRA_MINUTES_BEFORE, 0)
+        val plannedMillis = intent.getLongExtra(SpecialReminderScheduler.EXTRA_PLANNED_TRIGGER_MILLIS, 0L)
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ensureChannels(context)
-                when (action) {
-                    SpecialReminderScheduler.ACTION_SAHUR_REMINDER -> showSahurNotification(context, minutesBefore)
-                    SpecialReminderScheduler.ACTION_IFTAR_REMINDER -> showIftarNotification(context)
-                    SpecialReminderScheduler.ACTION_FRIDAY_REMINDER -> showFridayNotification(context, minutesBefore)
-                    SpecialReminderScheduler.ACTION_THURSDAY_KEHF_REMINDER -> showThursdayKehfNotification(context)
+                if (isAlarmTooLate(plannedMillis, System.currentTimeMillis())) {
+                    Log.w(TAG, "Special reminder $action arrived >30 min late; skipping notification and rescheduling")
+                } else {
+                    ensureChannels(context)
+                    when (action) {
+                        SpecialReminderScheduler.ACTION_SAHUR_REMINDER -> showSahurNotification(context, minutesBefore)
+                        SpecialReminderScheduler.ACTION_IFTAR_REMINDER -> showIftarNotification(context)
+                        SpecialReminderScheduler.ACTION_FRIDAY_REMINDER -> showFridayNotification(context, minutesBefore)
+                        SpecialReminderScheduler.ACTION_THURSDAY_KEHF_REMINDER -> showThursdayKehfNotification(context)
+                    }
                 }
                 SpecialReminderScheduler.scheduleAll(context)
             } catch (e: Exception) {

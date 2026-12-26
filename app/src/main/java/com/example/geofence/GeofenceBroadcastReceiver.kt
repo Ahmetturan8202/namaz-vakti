@@ -46,6 +46,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_TEST_WAKEUP = "com.example.geofence.ACTION_TEST_WAKEUP"
         const val ACTION_FALLBACK_LOCATION_CHECK = "com.example.geofence.ACTION_FALLBACK_LOCATION_CHECK"
 
+        internal fun splitExitGeofenceIds(requestIds: List<String>): Pair<List<String>, Boolean> {
+            val mosqueIds = requestIds.filter { it != MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
+            val hasTempExit = requestIds.any { it == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
+            return mosqueIds to hasTempExit
+        }
+
         internal fun isDebugSimulationAllowed(action: String?, isDebugBuild: Boolean = BuildConfig.DEBUG): Boolean {
             val isDebugAction = action == ACTION_TEST_WAKEUP ||
                 action == ACTION_SIMULATE_ENTER ||
@@ -178,22 +184,23 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     }
 
                     Geofence.GEOFENCE_TRANSITION_EXIT -> {
-                        val isTempExit = triggeringGeofences.any { it.requestId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
+                        val (mosqueRequestIds, isTempExit) = splitExitGeofenceIds(triggeringGeofences.map { it.requestId })
+                        for (reqId in mosqueRequestIds) {
+                            MosqueGeofenceManager.removeInsideMosqueId(context, reqId)
+                        }
+
                         if (isTempExit) {
                             Log.d(TAG, "User exited 60m temporary geofence. Restoring sound.")
                             SilenceController.unmute(
                                 context = context,
-                                reason = "60m konum alanından çıkıldı"
+                                reason = "60m konum alanından çıkıldı",
+                                userInitiated = false
                             )
                         } else {
-                            for (geofence in triggeringGeofences) {
-                                MosqueGeofenceManager.removeInsideMosqueId(context, geofence.requestId)
-                            }
-
                             val remainingInside = MosqueGeofenceManager.getInsideMosqueIds(context)
                             if (remainingInside.isEmpty()) {
                                 if (!MosqueGeofenceManager.isTempLocationLocked(context)) {
-                                    val firstId = triggeringGeofences.firstOrNull()?.requestId?.substringAfter("mosque_")?.toLongOrNull()
+                                    val firstId = mosqueRequestIds.firstOrNull()?.substringAfter("mosque_")?.toLongOrNull()
                                     val mosqueName = firstId?.let { db.mosqueDao().getMosqueById(it)?.name } ?: "Cami"
                                     handleGeofenceExit(context, mosqueName)
                                 } else {
@@ -375,6 +382,26 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 Log.w(TAG, "Fallback location check: Location could not be retrieved.")
                 MosqueGeofenceManager.recordDiagnosticStatus(context, "Bilinmiyor", "Konum alınamadı")
                 return
+            }
+
+            if (activeMosques.size > MosqueGeofenceManager.MAX_ACTIVE_GEOFENCES) {
+                val prefs = MosqueGeofenceManager.getPrefs(context)
+                if (prefs.contains(MosqueGeofenceManager.KEY_LAST_SYNC_LAT) &&
+                    prefs.contains(MosqueGeofenceManager.KEY_LAST_SYNC_LON)
+                ) {
+                    val lastLat = prefs.getFloat(MosqueGeofenceManager.KEY_LAST_SYNC_LAT, 0f).toDouble()
+                    val lastLon = prefs.getFloat(MosqueGeofenceManager.KEY_LAST_SYNC_LON, 0f).toDouble()
+                    if (MosqueGeofenceManager.hasMovedBeyondResyncThreshold(
+                            lastLat = lastLat,
+                            lastLon = lastLon,
+                            currentLat = location.latitude,
+                            currentLon = location.longitude
+                        )
+                    ) {
+                        Log.d(TAG, "User moved >3 km from last geofence sync point; re-syncing closest geofences.")
+                        MosqueGeofenceManager.syncMosqueGeofences(context)
+                    }
+                }
             }
 
             val configuredRadius = MosqueGeofenceManager.getGeofenceRadius(context)

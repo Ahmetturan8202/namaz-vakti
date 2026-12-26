@@ -4,22 +4,27 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.notification.NotificationHelper
+import com.example.widget.WidgetUpdateHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,16 +47,73 @@ class PrayerForegroundService : Service() {
         const val ACTION_START = "com.example.ACTION_START_FOREGROUND"
         const val ACTION_STOP = "com.example.ACTION_STOP_FOREGROUND"
         const val ACTION_UPDATE_SOUND = "com.example.ACTION_UPDATE_NOTIFICATION_SOUND"
+        const val WIDGET_STALE_THRESHOLD_MILLIS = 15 * 60 * 1000L
+
+        internal data class RefreshDecision(
+            val refreshNotification: Boolean,
+            val refreshWidgets: Boolean
+        )
+
+        internal fun evaluateSystemTickRefresh(
+            nowMillis: Long,
+            currentDateStr: String,
+            notifTargetEpochMillis: Long,
+            notifDateStr: String,
+            widgetTargetEpochMillis: Long,
+            widgetLastUpdatedAtMillis: Long,
+            forceRefresh: Boolean = false
+        ): RefreshDecision {
+            val notifExpired = notifTargetEpochMillis > 0L && nowMillis >= notifTargetEpochMillis
+            val dayChanged = notifDateStr.isNotEmpty() && currentDateStr != notifDateStr
+            val refreshNotification = forceRefresh || notifTargetEpochMillis == 0L || notifExpired || dayChanged
+
+            val widgetExpired = widgetTargetEpochMillis > 0L && nowMillis >= widgetTargetEpochMillis
+            val widgetStale = widgetLastUpdatedAtMillis <= 0L ||
+                (nowMillis - widgetLastUpdatedAtMillis) >= WIDGET_STALE_THRESHOLD_MILLIS
+            val refreshWidgets = forceRefresh || widgetExpired || widgetStale
+
+            return RefreshDecision(
+                refreshNotification = refreshNotification,
+                refreshWidgets = refreshWidgets
+            )
+        }
+
+        internal fun formatNotificationLocation(city: String, district: String): String {
+            return when {
+                city.isNotBlank() && district.isNotBlank() -> "$city, $district"
+                city.isNotBlank() -> city
+                district.isNotBlank() -> district
+                else -> ""
+            }
+        }
+
+        internal fun highlightExpandedPrayer(views: RemoteViews, nextName: String) {
+            val activeBg = R.drawable.bg_notif_slot_active
+            val normalBg = R.drawable.bg_notif_slot_normal
+
+            views.setInt(R.id.notif_slot_fajr, "setBackgroundResource", if (nextName == "İmsak") activeBg else normalBg)
+            views.setInt(R.id.notif_slot_sunrise, "setBackgroundResource", if (nextName == "Güneş") activeBg else normalBg)
+            views.setInt(R.id.notif_slot_dhuhr, "setBackgroundResource", if (nextName == "Öğle") activeBg else normalBg)
+            views.setInt(R.id.notif_slot_asr, "setBackgroundResource", if (nextName == "İkindi") activeBg else normalBg)
+            views.setInt(R.id.notif_slot_maghrib, "setBackgroundResource", if (nextName == "Akşam") activeBg else normalBg)
+            views.setInt(R.id.notif_slot_isha, "setBackgroundResource", if (nextName == "Yatsı") activeBg else normalBg)
+        }
     }
 
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
     private var updateJob: Job? = null
     private var isRunning = false
+    private var isSystemReceiverRegistered = false
+    private var systemEventReceiver: BroadcastReceiver? = null
     @Volatile
     private var latestPrayerDay: PrayerDayEntity? = null
     @Volatile
     private var latestTomorrowDay: PrayerDayEntity? = null
+    @Volatile
+    private var lastNotifTargetEpochMillis: Long = 0L
+    @Volatile
+    private var lastNotifDateStr: String = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,6 +132,7 @@ class PrayerForegroundService : Service() {
             } catch (_: Exception) {
             }
             isRunning = false
+            unregisterSystemEventReceiver()
             updateJob?.cancel()
             stopSelf()
             return START_NOT_STICKY
@@ -105,6 +168,7 @@ class PrayerForegroundService : Service() {
                 || promoteToForegroundSafely(buildSafeFallbackNotification())
             if (promoted) {
                 isRunning = true
+                registerSystemEventReceiver()
                 startReactiveUpdates()
             } else {
                 Log.w("PrayerForegroundService", "Unable to promote service to foreground; stopping safely")
@@ -193,6 +257,8 @@ class PrayerForegroundService : Service() {
                                 latestTomorrowDay = tomorrowDay
                                 while (isActive) {
                                     val target = calculateNextPrayerTarget(effectiveDay, tomorrowDay)
+                                    lastNotifTargetEpochMillis = target.targetEpochMillis
+                                    lastNotifDateStr = dateFmt.format(Date())
                                     val notification = buildNotification(effectiveDay, target)
                                     manager.notify(NOTIFICATION_ID, notification)
                                     val waitMs = (target.targetEpochMillis - System.currentTimeMillis() + 250L)
@@ -205,6 +271,105 @@ class PrayerForegroundService : Service() {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.w("PrayerForegroundService", "Transient notification update failure", e)
                     delay(5_000L)
+                }
+            }
+        }
+    }
+
+    private fun registerSystemEventReceiver() {
+        if (isSystemReceiverRegistered) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val action = intent.action ?: return
+                val forceRefresh = action == Intent.ACTION_TIME_CHANGED ||
+                    action == Intent.ACTION_TIMEZONE_CHANGED ||
+                    action == Intent.ACTION_DATE_CHANGED
+                handleSystemEvent(forceRefresh)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            systemEventReceiver = receiver
+            isSystemReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w("PrayerForegroundService", "Unable to register system event receiver", e)
+        }
+    }
+
+    private fun unregisterSystemEventReceiver() {
+        if (!isSystemReceiverRegistered) return
+        val receiver = systemEventReceiver
+        systemEventReceiver = null
+        isSystemReceiverRegistered = false
+        if (receiver != null) {
+            runCatching { unregisterReceiver(receiver) }
+        }
+    }
+
+    private fun handleSystemEvent(forceRefresh: Boolean) {
+        val nowMillis = System.currentTimeMillis()
+        val currentDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
+        val decision = evaluateSystemTickRefresh(
+            nowMillis = nowMillis,
+            currentDateStr = currentDateStr,
+            notifTargetEpochMillis = lastNotifTargetEpochMillis,
+            notifDateStr = lastNotifDateStr,
+            widgetTargetEpochMillis = WidgetUpdateHelper.getLastTargetEpochMillis(applicationContext),
+            widgetLastUpdatedAtMillis = WidgetUpdateHelper.getLastUpdatedAtMillis(applicationContext),
+            forceRefresh = forceRefresh
+        )
+
+        if (!decision.refreshNotification && !decision.refreshWidgets) return
+
+        serviceScope.launch {
+            if (decision.refreshNotification) {
+                runCatching {
+                    val dayChanged = lastNotifDateStr.isNotEmpty() && currentDateStr != lastNotifDateStr
+                    if (dayChanged || forceRefresh || latestPrayerDay == null) {
+                        val db = AppDatabase.getInstance(applicationContext)
+                        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                        val todayStr = dateFmt.format(Date())
+                        val tomorrowCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+                        val tomorrowStr = dateFmt.format(tomorrowCal.time)
+                        val todayDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
+                        val tomorrowDay = db.prayerDao().getDay(tomorrowStr)
+                        if (todayDay != null) {
+                            latestPrayerDay = todayDay
+                            latestTomorrowDay = tomorrowDay
+                        }
+                        if (isRunning) {
+                            startReactiveUpdates()
+                        }
+                    } else {
+                        val currentDay = latestPrayerDay ?: return@runCatching
+                        val target = calculateNextPrayerTarget(currentDay, latestTomorrowDay)
+                        lastNotifTargetEpochMillis = target.targetEpochMillis
+                        lastNotifDateStr = currentDateStr
+                        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        manager?.notify(NOTIFICATION_ID, buildNotification(currentDay, target))
+                    }
+                }.onFailure {
+                    Log.w("PrayerForegroundService", "Failed refreshing notification on system event", it)
+                }
+            }
+            if (decision.refreshWidgets) {
+                runCatching {
+                    WidgetUpdateHelper.updateAllSuspend(applicationContext)
+                }.onFailure {
+                    Log.w("PrayerForegroundService", "Failed refreshing widgets on system event", it)
                 }
             }
         }
@@ -263,13 +428,7 @@ class PrayerForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val locationText = if (prayerDay.district.isNotBlank()) {
-            "• ${prayerDay.city}, ${prayerDay.district}"
-        } else if (prayerDay.city.isNotBlank()) {
-            "• ${prayerDay.city}"
-        } else {
-            ""
-        }
+        val locationText = formatNotificationLocation(prayerDay.city, prayerDay.district)
 
         val plainSummary = "$headerText | İmsak ${prayerDay.fajr} • Güneş ${prayerDay.sunrise} • Öğle ${prayerDay.dhuhr} • İkindi ${prayerDay.asr} • Akşam ${prayerDay.maghrib} • Yatsı ${prayerDay.isha}"
 
@@ -301,6 +460,10 @@ class PrayerForegroundService : Service() {
             val expandedView = RemoteViews(packageName, R.layout.notification_prayer_expanded).apply {
                 setTextViewText(R.id.notif_expanded_next_name, nextNameUpper)
                 setTextViewText(R.id.notif_expanded_location, locationText)
+                setViewVisibility(
+                    R.id.notif_expanded_location,
+                    if (locationText.isNotBlank()) View.VISIBLE else View.GONE
+                )
                 setChronometer(R.id.notif_expanded_countdown, chronometerBase, null, true)
                 setChronometerCountDown(R.id.notif_expanded_countdown, true)
 
@@ -321,44 +484,6 @@ class PrayerForegroundService : Service() {
         }
 
         return builder.build()
-    }
-
-    private fun highlightExpandedPrayer(views: RemoteViews, nextName: String) {
-        val activeBg = R.drawable.widget_glass_slot_active
-        val normalBg = R.drawable.widget_glass_slot_normal
-        val activeColor = 0xFFE8B24A.toInt()
-        val inactiveLabelColor = 0xB3AEB8C8.toInt()
-        val inactiveValColor = 0xCCF1F5F9.toInt()
-
-        val isFajr = nextName == "İmsak"
-        views.setInt(R.id.notif_slot_fajr, "setBackgroundResource", if (isFajr) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_fajr, if (isFajr) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_fajr, if (isFajr) activeColor else inactiveValColor)
-
-        val isSunrise = nextName == "Güneş"
-        views.setInt(R.id.notif_slot_sunrise, "setBackgroundResource", if (isSunrise) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_sunrise, if (isSunrise) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_sunrise, if (isSunrise) activeColor else inactiveValColor)
-
-        val isDhuhr = nextName == "Öğle"
-        views.setInt(R.id.notif_slot_dhuhr, "setBackgroundResource", if (isDhuhr) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_dhuhr, if (isDhuhr) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_dhuhr, if (isDhuhr) activeColor else inactiveValColor)
-
-        val isAsr = nextName == "İkindi"
-        views.setInt(R.id.notif_slot_asr, "setBackgroundResource", if (isAsr) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_asr, if (isAsr) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_asr, if (isAsr) activeColor else inactiveValColor)
-
-        val isMaghrib = nextName == "Akşam"
-        views.setInt(R.id.notif_slot_maghrib, "setBackgroundResource", if (isMaghrib) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_maghrib, if (isMaghrib) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_maghrib, if (isMaghrib) activeColor else inactiveValColor)
-
-        val isIsha = nextName == "Yatsı"
-        views.setInt(R.id.notif_slot_isha, "setBackgroundResource", if (isIsha) activeBg else normalBg)
-        views.setTextColor(R.id.notif_label_isha, if (isIsha) activeColor else inactiveLabelColor)
-        views.setTextColor(R.id.notif_time_isha, if (isIsha) activeColor else inactiveValColor)
     }
 
     private data class NextPrayerTarget(
@@ -433,6 +558,7 @@ class PrayerForegroundService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        unregisterSystemEventReceiver()
         updateJob?.cancel()
         serviceJob.cancel()
         super.onDestroy()

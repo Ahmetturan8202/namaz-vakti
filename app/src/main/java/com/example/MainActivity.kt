@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 com.example.geofence.SilenceController.completePendingLocationLockIfNeeded(applicationContext)
                 com.example.geofence.MosqueGeofenceManager.syncMosqueGeofences(applicationContext)
+                com.example.geofence.MosqueGeofenceManager.reconcileSilenceState(applicationContext)
             }
         }
     }

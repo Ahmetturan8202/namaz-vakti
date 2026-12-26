@@ -19,7 +19,20 @@ import kotlinx.coroutines.launch
 object WidgetUpdateHelper {
 
     private const val TAG = "WidgetUpdateHelper"
+    private const val META_PREFS_NAME = "widget_update_meta_prefs"
+    private const val KEY_LAST_TARGET_EPOCH_MILLIS = "last_target_epoch_millis"
+    private const val KEY_LAST_UPDATED_AT_MILLIS = "last_updated_at_millis"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun getLastTargetEpochMillis(context: Context): Long =
+        context.applicationContext
+            .getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_TARGET_EPOCH_MILLIS, 0L)
+
+    fun getLastUpdatedAtMillis(context: Context): Long =
+        context.applicationContext
+            .getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_UPDATED_AT_MILLIS, 0L)
 
     fun updateAll(context: Context) {
         val appContext = context.applicationContext
@@ -31,6 +44,11 @@ object WidgetUpdateHelper {
     suspend fun updateAllSuspend(context: Context) {
         val appContext = context.applicationContext
         val data = loadWidgetPrayerUiData(appContext)
+        appContext.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_TARGET_EPOCH_MILLIS, data.nextTriggerAtMillis)
+            .putLong(KEY_LAST_UPDATED_AT_MILLIS, System.currentTimeMillis())
+            .apply()
         val widgets: List<GlanceAppWidget> = listOf(
             ComboPrayerGlanceWidget(),
             PrayerTimesGlanceWidget(),

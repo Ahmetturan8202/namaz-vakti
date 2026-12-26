@@ -275,20 +275,25 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         // Initial setup: migrate legacy IDs & legacy raw/fake adhan sound settings, check 7-day freshness
         viewModelScope.launch {
             try {
-                val currentSettings = repository.getSettings()
                 val defaultNotifUri = com.example.data.local.AdhanAudioCatalog.getDefaultNotificationUri(context)?.toString()
                 val legacyRawUri = com.example.data.local.AdhanAudioCatalog.getLegacyRawUriString(context)
-                val migratedSettings = com.example.data.local.AdhanAudioCatalog.migrateLegacySoundSettings(
-                    settings = currentSettings,
-                    defaultNotificationUri = defaultNotifUri,
-                    legacyRawUri = legacyRawUri
-                )
-                if (migratedSettings != currentSettings) {
-                    repository.updateSettings(migratedSettings)
+                var migratedSettings: AlarmSettingsEntity? = null
+                repository.mutateSettings { currentSettings ->
+                    val migrated = com.example.data.local.AdhanAudioCatalog.migrateLegacySoundSettings(
+                        settings = currentSettings,
+                        defaultNotificationUri = defaultNotifUri,
+                        legacyRawUri = legacyRawUri
+                    )
+                    if (migrated != currentSettings) {
+                        migratedSettings = migrated
+                    }
+                    migrated
+                }
+                migratedSettings?.let { migrated ->
                     NotificationHelper.updateNotificationChannelsForNewSound(context, defaultNotifUri)
                     listOf("İmsak", "Güneş", "Öğle", "İkindi", "Akşam", "Yatsı").forEach { name ->
-                        val mode = migratedSettings.getModeForPrayer(name)
-                        val uri = NotificationHelper.parseSoundUri(context, migratedSettings.getSoundUriForPrayer(name))
+                        val mode = migrated.getModeForPrayer(name)
+                        val uri = NotificationHelper.parseSoundUri(context, migrated.getSoundUriForPrayer(name))
                         NotificationHelper.ensurePrayerChannelCreated(context, name, mode, uri)
                     }
                 }
@@ -510,75 +515,75 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleDayForPrayer(prayerName: String, dayNumber: Int) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val currentDaysRaw = when (prayerName) {
-                "İmsak" -> current.fajrDays
-                "Güneş" -> current.sunriseDays
-                "Öğle" -> current.dhuhrDays
-                "İkindi" -> current.asrDays
-                "Akşam" -> current.maghribDays
-                "Yatsı" -> current.ishaDays
-                else -> current.fajrDays
-            }
+            repository.mutateSettings { current ->
+                val currentDaysRaw = when (prayerName) {
+                    "İmsak" -> current.fajrDays
+                    "Güneş" -> current.sunriseDays
+                    "Öğle" -> current.dhuhrDays
+                    "İkindi" -> current.asrDays
+                    "Akşam" -> current.maghribDays
+                    "Yatsı" -> current.ishaDays
+                    else -> current.fajrDays
+                }
 
-            val currentDays = currentDaysRaw.split(",")
-                .mapNotNull { it.trim().toIntOrNull() }
-                .toMutableSet()
+                val currentDays = currentDaysRaw.split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .toMutableSet()
 
-            if (currentDays.contains(dayNumber)) {
-                currentDays.remove(dayNumber)
-            } else {
-                currentDays.add(dayNumber)
-            }
+                if (currentDays.contains(dayNumber)) {
+                    currentDays.remove(dayNumber)
+                } else {
+                    currentDays.add(dayNumber)
+                }
 
-            val newDaysStr = currentDays.sorted().joinToString(",")
-            val updated = when (prayerName) {
-                "İmsak" -> current.copy(fajrDays = newDaysStr)
-                "Güneş" -> current.copy(sunriseDays = newDaysStr)
-                "Öğle" -> current.copy(dhuhrDays = newDaysStr)
-                "İkindi" -> current.copy(asrDays = newDaysStr)
-                "Akşam" -> current.copy(maghribDays = newDaysStr)
-                "Yatsı" -> current.copy(ishaDays = newDaysStr)
-                else -> current
+                val newDaysStr = currentDays.sorted().joinToString(",")
+                when (prayerName) {
+                    "İmsak" -> current.copy(fajrDays = newDaysStr)
+                    "Güneş" -> current.copy(sunriseDays = newDaysStr)
+                    "Öğle" -> current.copy(dhuhrDays = newDaysStr)
+                    "İkindi" -> current.copy(asrDays = newDaysStr)
+                    "Akşam" -> current.copy(maghribDays = newDaysStr)
+                    "Yatsı" -> current.copy(ishaDays = newDaysStr)
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
 
     fun toggleDayOfWeek(dayNumber: Int) { // 1=Mon, 2=Tue... 7=Sun (legacy fallback)
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val currentDays = current.enabledDays.split(",")
-                .mapNotNull { it.trim().toIntOrNull() }
-                .toMutableSet()
+            repository.mutateSettings { current ->
+                val currentDays = current.enabledDays.split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .toMutableSet()
 
-            if (currentDays.contains(dayNumber)) {
-                currentDays.remove(dayNumber)
-            } else {
-                currentDays.add(dayNumber)
+                if (currentDays.contains(dayNumber)) {
+                    currentDays.remove(dayNumber)
+                } else {
+                    currentDays.add(dayNumber)
+                }
+
+                val newDaysStr = currentDays.sorted().joinToString(",")
+                current.copy(enabledDays = newDaysStr)
             }
-
-            val newDaysStr = currentDays.sorted().joinToString(",")
-            val updated = current.copy(enabledDays = newDaysStr)
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
 
     fun togglePrayerNotification(prayerName: String) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName) {
-                "İmsak" -> current.copy(fajrEnabled = !current.fajrEnabled)
-                "Güneş" -> current.copy(sunriseEnabled = !current.sunriseEnabled)
-                "Öğle" -> current.copy(dhuhrEnabled = !current.dhuhrEnabled)
-                "İkindi" -> current.copy(asrEnabled = !current.asrEnabled)
-                "Akşam" -> current.copy(maghribEnabled = !current.maghribEnabled)
-                "Yatsı" -> current.copy(ishaEnabled = !current.ishaEnabled)
-                else -> current
+            repository.mutateSettings { current ->
+                when (prayerName) {
+                    "İmsak" -> current.copy(fajrEnabled = !current.fajrEnabled)
+                    "Güneş" -> current.copy(sunriseEnabled = !current.sunriseEnabled)
+                    "Öğle" -> current.copy(dhuhrEnabled = !current.dhuhrEnabled)
+                    "İkindi" -> current.copy(asrEnabled = !current.asrEnabled)
+                    "Akşam" -> current.copy(maghribEnabled = !current.maghribEnabled)
+                    "Yatsı" -> current.copy(ishaEnabled = !current.ishaEnabled)
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
@@ -591,91 +596,91 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         offsetMinutes: Int
     ) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName) {
-                "İmsak" -> current.copy(
-                    fajrEnabled = exactEnabled,
-                    fajrDays = days,
-                    fajrEarlyEnabled = earlyEnabled,
-                    fajrOffsetMinutes = offsetMinutes
-                )
-                "Güneş" -> current.copy(
-                    sunriseEnabled = exactEnabled,
-                    sunriseDays = days,
-                    sunriseEarlyEnabled = earlyEnabled,
-                    sunriseOffsetMinutes = offsetMinutes
-                )
-                "Öğle" -> current.copy(
-                    dhuhrEnabled = exactEnabled,
-                    dhuhrDays = days,
-                    dhuhrEarlyEnabled = earlyEnabled,
-                    dhuhrOffsetMinutes = offsetMinutes
-                )
-                "İkindi" -> current.copy(
-                    asrEnabled = exactEnabled,
-                    asrDays = days,
-                    asrEarlyEnabled = earlyEnabled,
-                    asrOffsetMinutes = offsetMinutes
-                )
-                "Akşam" -> current.copy(
-                    maghribEnabled = exactEnabled,
-                    maghribDays = days,
-                    maghribEarlyEnabled = earlyEnabled,
-                    maghribOffsetMinutes = offsetMinutes
-                )
-                "Yatsı" -> current.copy(
-                    ishaEnabled = exactEnabled,
-                    ishaDays = days,
-                    ishaEarlyEnabled = earlyEnabled,
-                    ishaOffsetMinutes = offsetMinutes
-                )
-                else -> current
+            repository.mutateSettings { current ->
+                when (prayerName) {
+                    "İmsak" -> current.copy(
+                        fajrEnabled = exactEnabled,
+                        fajrDays = days,
+                        fajrEarlyEnabled = earlyEnabled,
+                        fajrOffsetMinutes = offsetMinutes
+                    )
+                    "Güneş" -> current.copy(
+                        sunriseEnabled = exactEnabled,
+                        sunriseDays = days,
+                        sunriseEarlyEnabled = earlyEnabled,
+                        sunriseOffsetMinutes = offsetMinutes
+                    )
+                    "Öğle" -> current.copy(
+                        dhuhrEnabled = exactEnabled,
+                        dhuhrDays = days,
+                        dhuhrEarlyEnabled = earlyEnabled,
+                        dhuhrOffsetMinutes = offsetMinutes
+                    )
+                    "İkindi" -> current.copy(
+                        asrEnabled = exactEnabled,
+                        asrDays = days,
+                        asrEarlyEnabled = earlyEnabled,
+                        asrOffsetMinutes = offsetMinutes
+                    )
+                    "Akşam" -> current.copy(
+                        maghribEnabled = exactEnabled,
+                        maghribDays = days,
+                        maghribEarlyEnabled = earlyEnabled,
+                        maghribOffsetMinutes = offsetMinutes
+                    )
+                    "Yatsı" -> current.copy(
+                        ishaEnabled = exactEnabled,
+                        ishaDays = days,
+                        ishaEarlyEnabled = earlyEnabled,
+                        ishaOffsetMinutes = offsetMinutes
+                    )
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
 
     fun setPrayerOffsetMinutes(prayerName: String, offsetMinutes: Int) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName) {
-                "İmsak" -> current.copy(fajrOffsetMinutes = offsetMinutes)
-                "Güneş" -> current.copy(sunriseOffsetMinutes = offsetMinutes)
-                "Öğle" -> current.copy(dhuhrOffsetMinutes = offsetMinutes)
-                "İkindi" -> current.copy(asrOffsetMinutes = offsetMinutes)
-                "Akşam" -> current.copy(maghribOffsetMinutes = offsetMinutes)
-                "Yatsı" -> current.copy(ishaOffsetMinutes = offsetMinutes)
-                else -> current
+            repository.mutateSettings { current ->
+                when (prayerName) {
+                    "İmsak" -> current.copy(fajrOffsetMinutes = offsetMinutes)
+                    "Güneş" -> current.copy(sunriseOffsetMinutes = offsetMinutes)
+                    "Öğle" -> current.copy(dhuhrOffsetMinutes = offsetMinutes)
+                    "İkindi" -> current.copy(asrOffsetMinutes = offsetMinutes)
+                    "Akşam" -> current.copy(maghribOffsetMinutes = offsetMinutes)
+                    "Yatsı" -> current.copy(ishaOffsetMinutes = offsetMinutes)
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
 
     fun toggleAggressiveFajrAlarm() {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = current.copy(aggressiveFajrAlarmEnabled = !current.aggressiveFajrAlarmEnabled)
-            repository.updateSettings(updated)
+            repository.mutateSettings { current ->
+                current.copy(aggressiveFajrAlarmEnabled = !current.aggressiveFajrAlarmEnabled)
+            }
             rescheduleAlarms()
         }
     }
 
     fun setAggressiveFajrMinutes(minutes: Int) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = current.copy(aggressiveFajrMinutesBeforeSunrise = minutes)
-            repository.updateSettings(updated)
+            repository.mutateSettings { current ->
+                current.copy(aggressiveFajrMinutesBeforeSunrise = minutes)
+            }
             rescheduleAlarms()
         }
     }
 
     fun setSelectedSound(uri: String, title: String) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = current.copy(selectedSoundUri = uri, selectedSoundTitle = title)
-            repository.updateSettings(updated)
+            val updated = repository.mutateSettings { current ->
+                current.copy(selectedSoundUri = uri, selectedSoundTitle = title)
+            }
 
             // Android'de kanal sesi sonradan değiştirilemediği için kanalı silip yeni ses URI'si ile baştan oluştur
             NotificationHelper.updateNotificationChannelsForNewSound(context, uri)
@@ -697,17 +702,17 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPrayerSoundMode(prayerName: String, mode: String) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName.trim()) {
-                "İmsak", "Fajr", "Sabah" -> current.copy(fajrMode = mode)
-                "Güneş", "Sunrise" -> current.copy(sunriseMode = mode)
-                "Öğle", "Dhuhr" -> current.copy(dhuhrMode = mode)
-                "İkindi", "Asr" -> current.copy(asrMode = mode)
-                "Akşam", "Maghrib" -> current.copy(maghribMode = mode)
-                "Yatsı", "Isha" -> current.copy(ishaMode = mode)
-                else -> current
+            val updated = repository.mutateSettings { current ->
+                when (prayerName.trim()) {
+                    "İmsak", "Fajr", "Sabah" -> current.copy(fajrMode = mode)
+                    "Güneş", "Sunrise" -> current.copy(sunriseMode = mode)
+                    "Öğle", "Dhuhr" -> current.copy(dhuhrMode = mode)
+                    "İkindi", "Asr" -> current.copy(asrMode = mode)
+                    "Akşam", "Maghrib" -> current.copy(maghribMode = mode)
+                    "Yatsı", "Isha" -> current.copy(ishaMode = mode)
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             val soundUri = NotificationHelper.parseSoundUri(context, updated.getSoundUriForPrayer(prayerName))
             NotificationHelper.ensurePrayerChannelCreated(context, prayerName, mode, soundUri)
             rescheduleAlarms()
@@ -716,17 +721,17 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPrayerSound(prayerName: String, uri: String, title: String) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName.trim()) {
-                "İmsak", "Fajr", "Sabah" -> current.copy(fajrSoundUri = uri, fajrSoundTitle = title)
-                "Güneş", "Sunrise" -> current.copy(sunriseSoundUri = uri, sunriseSoundTitle = title)
-                "Öğle", "Dhuhr" -> current.copy(dhuhrSoundUri = uri, dhuhrSoundTitle = title)
-                "İkindi", "Asr" -> current.copy(asrSoundUri = uri, asrSoundTitle = title)
-                "Akşam", "Maghrib" -> current.copy(maghribSoundUri = uri, maghribSoundTitle = title)
-                "Yatsı", "Isha" -> current.copy(ishaSoundUri = uri, ishaSoundTitle = title)
-                else -> current.copy(selectedSoundUri = uri, selectedSoundTitle = title)
+            val updated = repository.mutateSettings { current ->
+                when (prayerName.trim()) {
+                    "İmsak", "Fajr", "Sabah" -> current.copy(fajrSoundUri = uri, fajrSoundTitle = title)
+                    "Güneş", "Sunrise" -> current.copy(sunriseSoundUri = uri, sunriseSoundTitle = title)
+                    "Öğle", "Dhuhr" -> current.copy(dhuhrSoundUri = uri, dhuhrSoundTitle = title)
+                    "İkindi", "Asr" -> current.copy(asrSoundUri = uri, asrSoundTitle = title)
+                    "Akşam", "Maghrib" -> current.copy(maghribSoundUri = uri, maghribSoundTitle = title)
+                    "Yatsı", "Isha" -> current.copy(ishaSoundUri = uri, ishaSoundTitle = title)
+                    else -> current.copy(selectedSoundUri = uri, selectedSoundTitle = title)
+                }
             }
-            repository.updateSettings(updated)
             val soundUri = NotificationHelper.parseSoundUri(context, uri)
             NotificationHelper.ensurePrayerChannelCreated(context, prayerName, updated.getModeForPrayer(prayerName), soundUri)
             rescheduleAlarms()
@@ -735,16 +740,16 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAllPrayersMode(mode: String) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = current.copy(
-                fajrMode = mode,
-                sunriseMode = mode,
-                dhuhrMode = mode,
-                asrMode = mode,
-                maghribMode = mode,
-                ishaMode = mode
-            )
-            repository.updateSettings(updated)
+            val updated = repository.mutateSettings { current ->
+                current.copy(
+                    fajrMode = mode,
+                    sunriseMode = mode,
+                    dhuhrMode = mode,
+                    asrMode = mode,
+                    maghribMode = mode,
+                    ishaMode = mode
+                )
+            }
             listOf("İmsak", "Güneş", "Öğle", "İkindi", "Akşam", "Yatsı").forEach { name ->
                 val soundUri = NotificationHelper.parseSoundUri(context, updated.getSoundUriForPrayer(name))
                 NotificationHelper.ensurePrayerChannelCreated(context, name, mode, soundUri)
@@ -755,24 +760,24 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePrayerEnabled(prayerName: String, enabled: Boolean) {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val updated = when (prayerName.trim()) {
-                "İmsak", "Fajr", "Sabah" -> current.copy(fajrEnabled = enabled)
-                "Güneş", "Sunrise" -> current.copy(sunriseEnabled = enabled)
-                "Öğle", "Dhuhr" -> current.copy(dhuhrEnabled = enabled)
-                "İkindi", "Asr" -> current.copy(asrEnabled = enabled)
-                "Akşam", "Maghrib" -> current.copy(maghribEnabled = enabled)
-                "Yatsı", "Isha" -> current.copy(ishaEnabled = enabled)
-                else -> current
+            repository.mutateSettings { current ->
+                when (prayerName.trim()) {
+                    "İmsak", "Fajr", "Sabah" -> current.copy(fajrEnabled = enabled)
+                    "Güneş", "Sunrise" -> current.copy(sunriseEnabled = enabled)
+                    "Öğle", "Dhuhr" -> current.copy(dhuhrEnabled = enabled)
+                    "İkindi", "Asr" -> current.copy(asrEnabled = enabled)
+                    "Akşam", "Maghrib" -> current.copy(maghribEnabled = enabled)
+                    "Yatsı", "Isha" -> current.copy(ishaEnabled = enabled)
+                    else -> current
+                }
             }
-            repository.updateSettings(updated)
             rescheduleAlarms()
         }
     }
 
     fun testPrayerNotification(context: Context, prayerName: String = "İkindi") {
         viewModelScope.launch {
-            val current = alarmSettings.value
+            val current = repository.getSettings()
             val mode = current.getModeForPrayer(prayerName)
             val soundUri = NotificationHelper.parseSoundUri(context, current.getSoundUriForPrayer(prayerName))
             val channelId = NotificationHelper.ensurePrayerChannelCreated(context, prayerName, mode, soundUri)
@@ -789,10 +794,10 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleForegroundService() {
         viewModelScope.launch {
-            val current = alarmSettings.value
-            val newState = !current.foregroundServiceEnabled
-            val updated = current.copy(foregroundServiceEnabled = newState)
-            repository.updateSettings(updated)
+            val updated = repository.mutateSettings { current ->
+                current.copy(foregroundServiceEnabled = !current.foregroundServiceEnabled)
+            }
+            val newState = updated.foregroundServiceEnabled
 
             val serviceIntent = Intent(context, PrayerForegroundService::class.java)
             try {
