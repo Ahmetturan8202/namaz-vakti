@@ -3,8 +3,11 @@ package com.example.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,6 +20,7 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
@@ -331,15 +335,29 @@ private fun PrayerBoardGlanceContent(
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = data.countdown,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
+                    val now = System.currentTimeMillis()
+                    if (data.nextTriggerAtMillis > now) {
+                        val remainingMs = data.nextTriggerAtMillis - now
+                        val baseElapsed = SystemClock.elapsedRealtime() + remainingMs
+                        val onPrimaryColor = GlanceTheme.colors.onPrimary.getColor(context).toArgb()
+                        AndroidRemoteViews(
+                            remoteViews = RemoteViews(context.packageName, R.layout.widget_countdown_chronometer).apply {
+                                setChronometer(R.id.widget_chronometer, baseElapsed, "%s kaldı", true)
+                                setChronometerCountDown(R.id.widget_chronometer, true)
+                                setTextColor(R.id.widget_chronometer, onPrimaryColor)
+                            }
+                        )
+                    } else {
+                        Text(
+                            text = data.countdown,
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

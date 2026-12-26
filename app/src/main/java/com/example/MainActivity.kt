@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             runCatching {
                 com.example.geofence.SilenceController.completePendingLocationLockIfNeeded(applicationContext)
+                com.example.geofence.MosqueGeofenceManager.syncMosqueGeofences(applicationContext)
             }
         }
     }

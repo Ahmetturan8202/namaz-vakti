@@ -460,11 +460,49 @@ object AlarmScheduler {
     }
 
     const val REQUEST_CODE_MOSQUE_BASE = 6000
+    const val REQUEST_CODE_MOSQUE_FALLBACK_BASE = 6100
 
     /**
-     * Schedules Time-Bound preparation alarms 20 minutes before each congregational prayer time.
-     * Batarya tüketimini kelimenin tam anlamıyla sıfıra indiren mimari: Konum dinleyicisi sürekli
-     * açık tutulmaz, sadece namazdan 20 dakika önce kurulan sanal çit (Geofence) ile uyanır.
+     * Pure helper resolving the next trigger time (today first, then tomorrow/following days)
+     * for a fallback location check at [offsetMinutes] relative to a prayer time.
+     * Completely independent of the 20-minute preparation alarm.
+     */
+    fun resolveNextFallbackTriggerMillis(
+        anchorEntity: PrayerDayEntity,
+        daysMap: Map<String, PrayerDayEntity> = emptyMap(),
+        timeSelector: (PrayerDayEntity) -> String,
+        offsetMinutes: Int,
+        nowMillis: Long
+    ): Long? {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+        }
+        val baseCal = parseDateOnly(anchorEntity.date) ?: Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        for (dayOffset in 0..7) {
+            val candidateDate = (baseCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+            }
+            val dateKey = sdf.format(candidateDate.time)
+            val dayEntity = daysMap[dateKey] ?: anchorEntity
+            val prayerCal = parseDateTime(dateKey, timeSelector(dayEntity)) ?: continue
+            val triggerMillis = prayerCal.timeInMillis + (offsetMinutes * 60 * 1000L)
+            if (triggerMillis > nowMillis) {
+                return triggerMillis
+            }
+        }
+        return null
+    }
+
+    /**
+     * Schedules Time-Bound preparation alarms 20 minutes before each congregational prayer time,
+     * as well as independent fallback location verification alarms (-5m, +5m, +15m) when active mosques exist.
      */
     fun scheduleMosqueModeAlarms(
         context: Context,
@@ -473,7 +511,8 @@ object AlarmScheduler {
         settings: AlarmSettingsEntity,
         daysMap: Map<String, PrayerDayEntity> = emptyMap(),
         justTriggeredPrayerName: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        hasActiveMosquesOverride: Boolean? = null
     ) {
         val congregationalPrayers: List<Pair<String, (PrayerDayEntity) -> String>> = listOf(
             "Sabah" to { it.fajr },
@@ -484,8 +523,14 @@ object AlarmScheduler {
         )
 
         val prepMinutes = if (settings.mosqueModePreparationMinutes > 0) settings.mosqueModePreparationMinutes else 20
+        val hasActiveMosques = hasActiveMosquesOverride ?: (
+            com.example.geofence.MosqueGeofenceManager.getPrefs(context)
+                .getStringSet(com.example.geofence.MosqueGeofenceManager.KEY_REGISTERED_GEOFENCE_IDS, emptySet())?.isNotEmpty() == true
+        )
+        val fallbackOffsets = listOf(-5, 5, 15) // Minutes relative to actual prayer time
 
         congregationalPrayers.forEachIndexed { index, (name, timeSelector) ->
+            // 1) Preparation alarm (20 min before prayer)
             val minTime = if (name == justTriggeredPrayerName) nowMillis + 5_000L else nowMillis
             val resolved = resolveNextPrayerTrigger(
                 anchorEntity = todayEntity,
@@ -494,62 +539,104 @@ object AlarmScheduler {
                 offsetMinutes = prepMinutes,
                 minTimeMillis = minTime,
                 timeSelector = timeSelector
-            ) ?: return@forEachIndexed
-
-            val (calendar, _) = resolved
-            val actualPrayerTimeMillis = calendar.timeInMillis + (prepMinutes * 60 * 1000L)
-
-            val requestCode = REQUEST_CODE_MOSQUE_BASE + index
-            val intent = Intent(context, MosqueModeAlarmReceiver::class.java).apply {
-                action = MosqueModeAlarmReceiver.ACTION_PREPARE_MOSQUE_MODE
-                putExtra(MosqueModeAlarmReceiver.EXTRA_PRAYER_NAME, name)
-                putExtra(MosqueModeAlarmReceiver.EXTRA_PRAYER_TIME_MILLIS, actualPrayerTimeMillis)
-            }
-
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setExact(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
+            if (resolved != null) {
+                val (calendar, _) = resolved
+                val actualPrayerTimeMillis = calendar.timeInMillis + (prepMinutes * 60 * 1000L)
+
+                val requestCode = REQUEST_CODE_MOSQUE_BASE + index
+                val intent = Intent(context, MosqueModeAlarmReceiver::class.java).apply {
+                    action = MosqueModeAlarmReceiver.ACTION_PREPARE_MOSQUE_MODE
+                    putExtra(MosqueModeAlarmReceiver.EXTRA_PRAYER_NAME, name)
+                    putExtra(MosqueModeAlarmReceiver.EXTRA_PRAYER_TIME_MILLIS, actualPrayerTimeMillis)
                 }
-                Log.d("AlarmScheduler", "Mosque Mode Preparation for $name scheduled for: ${calendar.time} ($prepMinutes min before prayer)")
-            } catch (se: SecurityException) {
-                Log.w("AlarmScheduler", "Exact alarm permission missing for Mosque Mode $name; using inexact fallback", se)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.set(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
+
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        alarmManager.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            calendar.timeInMillis,
+                            pendingIntent
+                        )
+                    } else {
+                        alarmManager.setExact(
+                            AlarmManager.RTC_WAKEUP,
+                            calendar.timeInMillis,
+                            pendingIntent
+                        )
+                    }
+                    Log.d("AlarmScheduler", "Mosque Mode Preparation for $name scheduled for: ${calendar.time} ($prepMinutes min before prayer)")
+                } catch (se: SecurityException) {
+                    Log.w("AlarmScheduler", "Exact alarm permission missing for Mosque Mode $name; using inexact fallback", se)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        alarmManager.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            calendar.timeInMillis,
+                            pendingIntent
+                        )
+                    } else {
+                        alarmManager.set(
+                            AlarmManager.RTC_WAKEUP,
+                            calendar.timeInMillis,
+                            pendingIntent
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e("AlarmScheduler", "Failed to schedule Mosque Mode preparation alarm for $name", e)
                 }
-            } catch (e: Exception) {
-                Log.e("AlarmScheduler", "Failed to schedule Mosque Mode preparation alarm for $name", e)
+            }
+
+            // 2) Independent fallback location checks (-5m, +5m, +15m around prayer time)
+            if (hasActiveMosques) {
+                fallbackOffsets.forEachIndexed { offsetIndex, offsetMinutes ->
+                    val triggerTime = resolveNextFallbackTriggerMillis(
+                        anchorEntity = todayEntity,
+                        daysMap = daysMap,
+                        timeSelector = timeSelector,
+                        offsetMinutes = offsetMinutes,
+                        nowMillis = nowMillis
+                    ) ?: return@forEachIndexed
+
+                    val fbRequestCode = REQUEST_CODE_MOSQUE_FALLBACK_BASE + (index * 3) + offsetIndex
+                    val fbIntent = Intent(context, com.example.geofence.GeofenceBroadcastReceiver::class.java).apply {
+                        action = com.example.geofence.GeofenceBroadcastReceiver.ACTION_FALLBACK_LOCATION_CHECK
+                    }
+                    val fbPending = PendingIntent.getBroadcast(
+                        context,
+                        fbRequestCode,
+                        fbIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
+                        } else {
+                            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
+                        }
+                    } catch (se: SecurityException) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
+                        } else {
+                            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, fbPending)
+                        }
+                    } catch (e: Exception) {
+                        Log.w("AlarmScheduler", "Failed to schedule fallback location check for $name ($offsetMinutes min)", e)
+                    }
+                }
             }
         }
     }
 
     fun cancelAllMosqueModeAlarms(context: Context, alarmManager: AlarmManager) {
+        // Cancel preparation alarms (6000..6005)
         for (i in 0..5) {
             val requestCode = REQUEST_CODE_MOSQUE_BASE + i
             val intent = Intent(context, MosqueModeAlarmReceiver::class.java).apply {
@@ -563,6 +650,22 @@ object AlarmScheduler {
             )
             if (pendingIntent != null) {
                 alarmManager.cancel(pendingIntent)
+            }
+        }
+        // Cancel fallback location checks (6100..6115)
+        for (i in 0..15) {
+            val fbRequestCode = REQUEST_CODE_MOSQUE_FALLBACK_BASE + i
+            val fbIntent = Intent(context, com.example.geofence.GeofenceBroadcastReceiver::class.java).apply {
+                action = com.example.geofence.GeofenceBroadcastReceiver.ACTION_FALLBACK_LOCATION_CHECK
+            }
+            val fbPending = PendingIntent.getBroadcast(
+                context,
+                fbRequestCode,
+                fbIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (fbPending != null) {
+                alarmManager.cancel(fbPending)
             }
         }
         MosqueModeAlarmReceiver.cancelSafetyTimeout(context)

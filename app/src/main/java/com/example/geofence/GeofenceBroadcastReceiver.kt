@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.location.Location
+import android.media.AudioManager
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
@@ -20,25 +21,19 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Akıllı Cami Modu Geofencing BroadcastReceiver:
+ * Smart Mosque Mode Geofencing BroadcastReceiver:
  *
- * 1. Girişte Durum Tespiti ve Bayrak Kaydı (ENTER / DWELL):
- * - Telefonun o anki ses modunu kontrol et: val currentMode = audioManager.ringerMode.
- * - Eğer currentMode != AudioManager.RINGER_MODE_NORMAL ise (kullanıcı zaten kendisi sessize veya titreşime almışsa):
- *   Uygulama kesinlikle ses moduna dokunmaz ve IS_MUTED_BY_MOSQUE_MODE = false olarak kaydeder.
- * - Eğer currentMode == AudioManager.RINGER_MODE_NORMAL ise (telefon sesliyse):
- *   Uygulama telefonu sessize alır, o anki orijinal modu PREVIOUS_RINGER_MODE olarak kaydeder ve IS_MUTED_BY_MOSQUE_MODE = true set eder.
- * - DWELL veya tekrarlanan geofence girişlerinde mevcut IS_MUTED_BY_MOSQUE_MODE = true bayrağı korunur.
+ * 1. On ENTER / DWELL:
+ * - Adds triggering mosque ID to inside_mosque_ids set.
+ * - Resolves mosque name from Room DB.
+ * - Mutes phone if conditions (DND permission, prayer window) are met.
  *
- * 2. Çıkışta Güvenli Eski Hale Döndürme (EXIT):
- * - IS_MUTED_BY_MOSQUE_MODE == true ise: Telefonun sesini kaydedilen eski moda (PREVIOUS_RINGER_MODE) geri getirir
- *   ve IS_MUTED_BY_MOSQUE_MODE = false yaparak bayrağı sıfırlar.
- * - IS_MUTED_BY_MOSQUE_MODE == false ise: Kullanıcı zaten sessizde girdiği için telefonun ses moduna ASLA DOKUNULMAZ.
+ * 2. On EXIT:
+ * - Removes triggering mosque ID from inside_mosque_ids set.
+ * - Restores phone sound ONLY IF inside_mosque_ids set is completely empty AND temp location lock is not active.
  *
- * 3. Çift Hassasiyetli Konum Fallback (GPS + Hücresel / Ağ Konumu):
- * - GPS uydularının geç yanıt verdiği yurt dışı cihazlarda veya kapalı cami binalarında
- *   MosqueGeofenceManager.getCurrentLocationWithFallback ile PRIORITY_HIGH_ACCURACY (5 sn) ->
- *   PRIORITY_BALANCED_POWER_ACCURACY (5 sn) -> lastLocation sırasıyla çalışarak güvenli konum tespiti sağlanır.
+ * 3. Fallback Location Verification:
+ * - Uses pure findMatchingMosque logic with bounded 9-second location check.
  */
 class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
@@ -67,14 +62,14 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             return
         }
 
-        // 1. Geliştirici Test Simülasyonu: 20 Dk Kala Uyanma Testi
+        // 1. Simulation: 20 min wake-up test
         if (action == ACTION_TEST_WAKEUP) {
             Log.d(TAG, "Test wakeup alarm received!")
             showWakeupTestNotification(context)
             return
         }
 
-        // 2. Geliştirici Test Simülasyonu: Camiye Giriş (Simülasyon modunda vakit kontrolü atlanır)
+        // 2. Simulation: Mosque Enter
         if (action == ACTION_SIMULATE_ENTER) {
             Log.d(TAG, "Simulate enter action received!")
             val pendingResult = goAsync()
@@ -93,7 +88,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             return
         }
 
-        // 3. Geliştirici Test Simülasyonu: Camiden Çıkış
+        // 3. Simulation: Mosque Exit
         if (action == ACTION_SIMULATE_EXIT) {
             Log.d(TAG, "Simulate exit action received!")
             val pendingResult = goAsync()
@@ -107,7 +102,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             return
         }
 
-        // 4. Çift Hassasiyetli Yedek Konum Kontrolü (GPS + Ağ Konumu Fallback)
+        // 4. Fallback Location Check (Exact alarm -5m, +5m, +15m around prayer time)
         if (action == ACTION_FALLBACK_LOCATION_CHECK) {
             Log.d(TAG, "Fallback location check action received!")
             val pendingResult = goAsync()
@@ -131,7 +126,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
         if (geofencingEvent.hasError()) {
             val errorMessage = GeofenceStatusCodes.getStatusCodeString(geofencingEvent.errorCode)
-            Log.e(TAG, "Geofencing error: ${geofencingEvent.errorCode} -> $errorMessage. Çift hassasiyetli yedek konum kontrolü (GPS + Ağ Fallback) başlatılıyor...")
+            Log.e(TAG, "Geofencing error: ${geofencingEvent.errorCode} -> $errorMessage. Starting fallback location check...")
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
@@ -145,40 +140,69 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
         val transitionType = geofencingEvent.geofenceTransition
         val triggeringGeofences = geofencingEvent.triggeringGeofences ?: emptyList()
-        val firstGeofence = triggeringGeofences.firstOrNull()
-        val requestId = firstGeofence?.requestId ?: ""
-        val mosqueId = requestId.substringAfter("mosque_").substringBefore("_").toLongOrNull()
-        val mosqueName = if (requestId.contains("_")) {
-            requestId.replace(Regex("^mosque_\\d+_"), "")
-        } else "Cami"
-
-        Log.d(TAG, "Geofence event triggered: transition=$transitionType for mosque=$mosqueName (id=$mosqueId)")
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                val db = AppDatabase.getInstance(context)
+
                 when (transitionType) {
                     Geofence.GEOFENCE_TRANSITION_ENTER, Geofence.GEOFENCE_TRANSITION_DWELL -> {
-                        // Kural 2: Hem ENTER hem DWELL ile anında ve güvenle algıla
+                        var firstResolvedName = "Cami"
+                        var firstResolvedId: Long? = null
+
+                        for (geofence in triggeringGeofences) {
+                            val reqId = geofence.requestId
+                            if (reqId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION) continue
+
+                            MosqueGeofenceManager.addInsideMosqueId(context, reqId)
+
+                            val mId = reqId.substringAfter("mosque_").toLongOrNull()
+                            if (mId != null && firstResolvedId == null) {
+                                firstResolvedId = mId
+                                val nameFromDb = db.mosqueDao().getMosqueById(mId)?.name
+                                if (!nameFromDb.isNullOrBlank()) {
+                                    firstResolvedName = nameFromDb
+                                }
+                            }
+                        }
+
+                        Log.d(TAG, "Geofence ENTER/DWELL: $firstResolvedName (id=$firstResolvedId)")
+
                         handleGeofenceEnterOrDwell(
                             context = context,
-                            mosqueName = mosqueName,
-                            mosqueId = mosqueId,
+                            mosqueName = firstResolvedName,
+                            mosqueId = firstResolvedId,
                             isSimulation = false
                         )
                     }
 
                     Geofence.GEOFENCE_TRANSITION_EXIT -> {
-                        val isTempExit = requestId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION ||
-                                triggeringGeofences.any { it.requestId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
+                        val isTempExit = triggeringGeofences.any { it.requestId == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
                         if (isTempExit) {
-                            Log.d(TAG, "User exited 60m temporary geofence. Restoring sound and removing temp geofence.")
+                            Log.d(TAG, "User exited 60m temporary geofence. Restoring sound.")
                             SilenceController.unmute(
                                 context = context,
                                 reason = "60m konum alanından çıkıldı"
                             )
                         } else {
-                            handleGeofenceExit(context, mosqueName)
+                            for (geofence in triggeringGeofences) {
+                                MosqueGeofenceManager.removeInsideMosqueId(context, geofence.requestId)
+                            }
+
+                            val remainingInside = MosqueGeofenceManager.getInsideMosqueIds(context)
+                            if (remainingInside.isEmpty()) {
+                                if (!MosqueGeofenceManager.isTempLocationLocked(context)) {
+                                    val firstId = triggeringGeofences.firstOrNull()?.requestId?.substringAfter("mosque_")?.toLongOrNull()
+                                    val mosqueName = firstId?.let { db.mosqueDao().getMosqueById(it)?.name } ?: "Cami"
+                                    handleGeofenceExit(context, mosqueName)
+                                } else {
+                                    Log.d(TAG, "Temp location is locked; ignoring geofence exit sound restore.")
+                                }
+                            } else {
+                                Log.d(TAG, "User exited one mosque but still inside overlapping mosques ($remainingInside). Sound remains muted.")
+                                MosqueGeofenceManager.recordDiagnosticStatus(context, "Cami", "Diğer cami sınırında, ses kısık kaldı")
+                            }
                         }
                     }
 
@@ -224,10 +248,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     }
 
     /**
-     * ENTER veya DWELL Tetiklendiğinde:
-     * Kural 2: Katı accuracy > 25f engeli kaldırıldı! Kalın cami duvarları sinyali zayıflatsa da
-     * Geofencing API'nin tetiklemesi kabul edilir.
-     * Vakit penceresi (±45 dk) ve DND izni doğrulanarak sessize alınır.
+     * Called when ENTER or DWELL triggers.
+     * Silences device if prayer window and DND permission match.
      */
     private suspend fun handleGeofenceEnterOrDwell(
         context: Context,
@@ -237,27 +259,32 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     ) {
         try {
             val db = AppDatabase.getInstance(context)
+            val settings = db.alarmSettingsDao().getSettings()
+            if (!isSimulation && settings?.mosqueModeEnabled == false) {
+                Log.d(TAG, "Mosque Mode is disabled in settings. Skipping ENTER/DWELL handling.")
+                return
+            }
 
-            // 1. Rahatsız Etmeyin (NotificationPolicyAccess) İzin Kontrolü
             if (!MosqueGeofenceManager.hasNotificationPolicyAccess(context)) {
                 Log.w(TAG, "Notification policy access not granted. Skipping automatic silencing.")
+                MosqueGeofenceManager.recordDiagnosticStatus(context, mosqueName, "Rahatsız Etmeyin izni yok")
                 return
             }
 
-            // 2. Vakit Penceresi Kontrolü (± 45 dk)
             if (!isSimulation && !isCurrentTimeNearPrayerWindow(context)) {
                 Log.d(TAG, "Current time is outside prayer window (±45m). Silencing skipped.")
+                MosqueGeofenceManager.recordDiagnosticStatus(context, mosqueName, "Vakit dışı")
                 return
             }
 
-            val settings = db.alarmSettingsDao().getSettings()
             val vibrateOnly = settings?.mosqueModeVibrateOnly ?: true
 
-            Log.d(TAG, "Geofence ENTER/DWELL onaylandı. Cihaz sessize alınıyor: $mosqueName (vibrateOnly=$vibrateOnly)")
+            Log.d(TAG, "Geofence ENTER/DWELL confirmed. Silencing device: $mosqueName (vibrateOnly=$vibrateOnly)")
             MosqueGeofenceManager.silenceDevice(
                 context = context,
                 vibrateOnly = vibrateOnly,
-                mosqueName = mosqueName
+                mosqueName = mosqueName,
+                mosqueId = mosqueId
             )
             WidgetUpdateHelper.updateAll(context)
         } catch (e: Exception) {
@@ -268,8 +295,6 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     private fun handleGeofenceExit(context: Context, mosqueName: String) {
         try {
             Log.d(TAG, "User exited $mosqueName area. Calling restoreDeviceSound.")
-            // Kural 1: restoreDeviceSound içinde IS_MUTED_BY_MOSQUE_MODE kontrol edilir;
-            // uygulama sessize almadıysa telefona kesinlikle dokunulmaz.
             MosqueGeofenceManager.restoreDeviceSound(
                 context = context,
                 reason = "$mosqueName alanından çıkıldı (Geofence EXIT)"
@@ -287,7 +312,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         return try {
             val db = AppDatabase.getInstance(context)
             val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val todayTimes = db.prayerDao().getDay(todayStr) ?: return true // If no times, default permit
+            val todayTimes = db.prayerDao().getDay(todayStr) ?: return true
 
             val prayerTimesList: List<String> = listOf(
                 todayTimes.fajr,
@@ -319,62 +344,104 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Yurt dışı cihazlarda veya Play Services Geofence arızalarında Çift Hassasiyetli Yedek Mekanizma:
-     * 1. PRIORITY_HIGH_ACCURACY (GPS uyduları) 5 saniye
-     * 2. PRIORITY_BALANCED_POWER_ACCURACY (Hücresel baz istasyonu / Wi-Fi) 5 saniye
-     * 3. Son bilinen konum (lastLocation)
-     * sırasıyla kontrol edilir. Kullanıcı cami yarıçapı içindeyse ve vakit penceresi uygunsa sessize alınır.
+     * Fallback Location Verification:
+     * Evaluates user location using pure findMatchingMosque.
+     * If user is inside a mosque and phone is NORMAL, silences device.
+     * If user is outside all mosques and inside_mosque_ids was not empty, triggers exit.
      */
     suspend fun handleFallbackLocationVerification(context: Context) {
+        val db = AppDatabase.getInstance(context)
+        val settings = try {
+            db.alarmSettingsDao().getSettings()
+        } catch (_: Exception) {
+            null
+        }
+        if (settings?.mosqueModeEnabled == false) {
+            Log.d(TAG, "Fallback location check skipped: Mosque Mode is disabled.")
+            return
+        }
+
+        var hasActiveMosques = false
         try {
-            val db = AppDatabase.getInstance(context)
             val activeMosques = db.mosqueDao().getActiveMosques()
+            hasActiveMosques = activeMosques.isNotEmpty()
             if (activeMosques.isEmpty()) {
-                Log.d(TAG, "Fallback location check: Kayıtlı aktif cami yok.")
+                Log.d(TAG, "Fallback location check: No active mosques.")
                 return
             }
 
             val location = MosqueGeofenceManager.getCurrentLocationWithFallback(context)
             if (location == null) {
-                Log.w(TAG, "Fallback location check: Konum (GPS/Ağ/Son Konum) alınamadı.")
+                Log.w(TAG, "Fallback location check: Location could not be retrieved.")
+                MosqueGeofenceManager.recordDiagnosticStatus(context, "Bilinmiyor", "Konum alınamadı")
                 return
             }
 
-            Log.d(TAG, "Fallback location check: lat=${location.latitude}, lon=${location.longitude}, acc=${location.accuracy}m")
-
-            val configuredRadius = MosqueGeofenceManager.getGeofenceRadius(context).coerceAtLeast(35f)
-            val matchedMosque = activeMosques.firstOrNull { mosque ->
-                val distanceArr = FloatArray(1)
-                Location.distanceBetween(
-                    location.latitude, location.longitude,
-                    mosque.latitude, mosque.longitude,
-                    distanceArr
-                )
-                val distance = distanceArr[0]
-                Log.d(TAG, "Mesafe to ${mosque.name}: ${distance}m (Hedef: ${configuredRadius}m)")
-                distance <= (configuredRadius + 15f) // Hücresel veya bina içi konum toleransı
-            }
-
-            if (matchedMosque != null) {
-                Log.d(TAG, "Yedek konum kontrolüyle kullanıcı ${matchedMosque.name} içinde tespit edildi!")
-                handleGeofenceEnterOrDwell(
-                    context = context,
-                    mosqueName = matchedMosque.name,
-                    mosqueId = matchedMosque.id,
-                    isSimulation = false
-                )
-            } else {
-                Log.d(TAG, "Fallback location check: Kullanıcı hiçbir kayıtlı caminin sınırları içinde değil.")
+            val configuredRadius = MosqueGeofenceManager.getGeofenceRadius(context)
+            when (val match = MosqueGeofenceManager.evaluateMosqueLocation(location, activeMosques, configuredRadius)) {
+                is MosqueGeofenceManager.MosqueLocationMatch.Inside -> {
+                    val matchedMosque = match.mosque
+                    Log.d(TAG, "Fallback matched mosque: ${matchedMosque.name}")
+                    MosqueGeofenceManager.addInsideMosqueId(context, "mosque_${matchedMosque.id}")
+                    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    if (audioManager?.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        handleGeofenceEnterOrDwell(
+                            context = context,
+                            mosqueName = matchedMosque.name,
+                            mosqueId = matchedMosque.id,
+                            isSimulation = false
+                        )
+                    } else if (!MosqueGeofenceManager.hasNotificationPolicyAccess(context)) {
+                        MosqueGeofenceManager.recordDiagnosticStatus(context, matchedMosque.name, "Rahatsız Etmeyin izni yok")
+                    }
+                }
+                is MosqueGeofenceManager.MosqueLocationMatch.Outside -> {
+                    Log.d(TAG, "Fallback location check: Clearly outside all registered mosques.")
+                    val insideIds = MosqueGeofenceManager.getInsideMosqueIds(context)
+                    if (insideIds.isNotEmpty()) {
+                        MosqueGeofenceManager.clearInsideMosqueIds(context)
+                        if (!MosqueGeofenceManager.isTempLocationLocked(context)) {
+                            handleGeofenceExit(context, "Cami")
+                        }
+                    } else {
+                        MosqueGeofenceManager.recordDiagnosticStatus(context, "Bilinmiyor", "Kapsama dışı")
+                    }
+                }
+                is MosqueGeofenceManager.MosqueLocationMatch.Unusable -> {
+                    Log.d(TAG, "Fallback location check: Location unusable/uncertain; preserving current state.")
+                    MosqueGeofenceManager.recordDiagnosticStatus(context, "Bilinmiyor", "Konum yetersiz")
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error in handleFallbackLocationVerification", e)
+            MosqueGeofenceManager.recordDiagnosticStatus(context, "Bilinmiyor", "Hata: ${e.message}")
+        } finally {
+            try {
+                if (settings != null && settings.mosqueModeEnabled && hasActiveMosques) {
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                    if (alarmManager != null) {
+                        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                        val allDays = db.prayerDao().getAllDays()
+                        val daysMap = allDays.associateBy { it.date }
+                        val anchorDay = db.prayerDao().getDay(todayStr) ?: db.prayerDao().getLatestDay()
+                        if (anchorDay != null) {
+                            com.example.alarm.AlarmScheduler.scheduleMosqueModeAlarms(
+                                context = context,
+                                alarmManager = alarmManager,
+                                todayEntity = anchorDay,
+                                settings = settings,
+                                daysMap = daysMap,
+                                hasActiveMosquesOverride = true
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to reschedule fallback alarms after check", e)
+            }
         }
     }
 
-    /**
-     * Çift Hassasiyetli Konum Doğrulaması (GPS + Network Fallback):
-     * Cihazın belirli bir koordinata mesafesini uydudan veya hücresel ağdan en güncel konum ile test eder.
-     */
     suspend fun verifyLocationWithDualAccuracyFallback(
         context: Context,
         targetLat: Double,
@@ -389,7 +456,6 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             distanceArr
         )
         val distance = distanceArr[0]
-        Log.d(TAG, "Dual-accuracy fallback distance check: distance=${distance}m, maxAllowed=${maxDistanceMeters}m, sourceAccuracy=${location.accuracy}m")
         return distance <= maxDistanceMeters
     }
 }

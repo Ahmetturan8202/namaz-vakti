@@ -26,18 +26,23 @@ class WidgetTickReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 WidgetUpdateHelper.updateAllSuspend(context)
-                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                val prayerDao = AppDatabase.getInstance(context).prayerDao()
-                val day = runCatching { prayerDao.getDay(todayStr) ?: prayerDao.getLatestDay() }.getOrNull()
-                scheduleActiveWidgetTickAlarms(
-                    context = context,
-                    day = day,
-                    triggeredAction = incomingAction
-                )
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling widget tick update", e)
             } finally {
-                pendingResult?.finish()
+                try {
+                    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    val prayerDao = AppDatabase.getInstance(context).prayerDao()
+                    val day = runCatching { prayerDao.getDay(todayStr) ?: prayerDao.getLatestDay() }.getOrNull()
+                    scheduleActiveWidgetTickAlarms(
+                        context = context,
+                        day = day,
+                        triggeredAction = incomingAction
+                    )
+                } catch (e2: Exception) {
+                    Log.e(TAG, "Error rescheduling widget tick alarm", e2)
+                } finally {
+                    pendingResult?.finish()
+                }
             }
         }
     }

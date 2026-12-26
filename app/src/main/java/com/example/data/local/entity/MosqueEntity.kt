@@ -23,7 +23,7 @@ data class MosqueEntity(
     val latitude: Double,
     val longitude: Double,
     val address: String = "",
-    val radiusMeters: Float = 35f,
+    val radiusMeters: Float = 100f,
     val isEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )

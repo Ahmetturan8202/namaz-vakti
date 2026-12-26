@@ -52,6 +52,15 @@ class MosqueModeViewModel(
     private val _hasDndAccess = MutableStateFlow(false)
     val hasDndAccess: StateFlow<Boolean> = _hasDndAccess.asStateFlow()
 
+    private val _isLocationEnabled = MutableStateFlow(false)
+    val isLocationEnabled: StateFlow<Boolean> = _isLocationEnabled.asStateFlow()
+
+    private val _lastDiagnostic = MutableStateFlow<MosqueGeofenceManager.MosqueDiagnosticStatus?>(null)
+    val lastDiagnostic: StateFlow<MosqueGeofenceManager.MosqueDiagnosticStatus?> = _lastDiagnostic.asStateFlow()
+
+    private val _systemStatus = MutableStateFlow<MosqueGeofenceManager.MosqueSystemStatus?>(null)
+    val systemStatus: StateFlow<MosqueGeofenceManager.MosqueSystemStatus?> = _systemStatus.asStateFlow()
+
     private val _isGeofenceActive = MutableStateFlow(false)
     val isGeofenceActive: StateFlow<Boolean> = _isGeofenceActive.asStateFlow()
 
@@ -61,7 +70,7 @@ class MosqueModeViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    // Kural 3: Kullanıcı tarafından ayarlanabilir Mesafe (20m-75m) ve Süre (15s-90s)
+    // Kural 3: Kullanıcı tarafından ayarlanabilir Mesafe (50m-200m) ve Süre (15s-90s)
     private val _geofenceRadius = MutableStateFlow(MosqueGeofenceManager.getGeofenceRadius(application))
     val geofenceRadius: StateFlow<Float> = _geofenceRadius.asStateFlow()
 
@@ -91,8 +100,6 @@ class MosqueModeViewModel(
     private var searchDebounceJob: Job? = null
 
     init {
-        // Pure data loading only. NO system service calls in init.
-        // No mock data population — all mosques are real user choices.
         viewModelScope.launch {
             val s = database.alarmSettingsDao().getSettings() ?: AlarmSettingsEntity()
             _settings.value = s
@@ -110,8 +117,11 @@ class MosqueModeViewModel(
         _hasFineLocation.value = MosqueGeofenceManager.hasFineLocationPermission(context)
         _hasBackgroundLocation.value = MosqueGeofenceManager.hasBackgroundLocationPermission(context)
         _hasDndAccess.value = MosqueGeofenceManager.hasNotificationPolicyAccess(context)
+        _isLocationEnabled.value = MosqueGeofenceManager.isLocationEnabled(context)
         _isGeofenceActive.value = MosqueGeofenceManager.isGeofenceActive(context)
         _isSilenced.value = MosqueGeofenceManager.isDeviceSilenced(context)
+        _lastDiagnostic.value = MosqueGeofenceManager.getLastDiagnosticStatus(context)
+        _systemStatus.value = MosqueGeofenceManager.getSystemStatus(context)
         viewModelScope.launch {
             refreshTimeSilenceConfig()
         }
@@ -250,10 +260,17 @@ class MosqueModeViewModel(
     }
 
     /**
-     * Kural 3: Algılama Mesafesi (Yarıçap) Güncelleme: 20m - 75m
+     * Kural 3: Algılama Mesafesi (Yarıçap) Güncelleme: 50m - 200m
      */
-    fun updateGeofenceRadius(radius: Float) {
-        val rounded = Math.round(radius).toFloat()
+    fun setGeofenceRadiusPreview(radius: Float) {
+        _geofenceRadius.value = Math.round(radius).toFloat()
+    }
+
+    fun commitGeofenceRadius(radius: Float = _geofenceRadius.value) {
+        val rounded = Math.round(radius).toFloat().coerceIn(
+            MosqueGeofenceManager.MIN_GEOFENCE_RADIUS,
+            MosqueGeofenceManager.MAX_GEOFENCE_RADIUS
+        )
         _geofenceRadius.value = rounded
         val context = getApplication<Application>()
         MosqueGeofenceManager.setGeofenceRadius(context, rounded)
@@ -265,6 +282,10 @@ class MosqueModeViewModel(
             _settings.value = updated
             syncGeofences()
         }
+    }
+
+    fun updateGeofenceRadius(radius: Float) {
+        commitGeofenceRadius(radius)
     }
 
     /**
@@ -285,9 +306,30 @@ class MosqueModeViewModel(
             _settings.value = updated
 
             val context = getApplication<Application>()
+            val alarmManager = context.getSystemService(android.content.Context.ALARM_SERVICE) as? android.app.AlarmManager
             if (enabled) {
                 syncGeofences()
+                if (alarmManager != null) {
+                    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    val allDays = database.prayerDao().getAllDays()
+                    val daysMap = allDays.associateBy { it.date }
+                    val anchorDay = database.prayerDao().getDay(todayStr) ?: database.prayerDao().getLatestDay()
+                    val hasActiveMosques = database.mosqueDao().getActiveMosques().isNotEmpty()
+                    if (anchorDay != null) {
+                        com.example.alarm.AlarmScheduler.scheduleMosqueModeAlarms(
+                            context = context,
+                            alarmManager = alarmManager,
+                            todayEntity = anchorDay,
+                            settings = updated,
+                            daysMap = daysMap,
+                            hasActiveMosquesOverride = hasActiveMosques
+                        )
+                    }
+                }
             } else {
+                if (alarmManager != null) {
+                    com.example.alarm.AlarmScheduler.cancelAllMosqueModeAlarms(context, alarmManager)
+                }
                 MosqueGeofenceManager.removeMosqueGeofences(context)
                 MosqueGeofenceManager.restoreDeviceSound(context, "Cami Modu kapatıldı")
                 refreshPermissionStates()
@@ -323,12 +365,7 @@ class MosqueModeViewModel(
     fun syncGeofences() {
         viewModelScope.launch {
             val context = getApplication<Application>()
-            val activeMosques = mosqueRepository.getActiveMosques()
-            if (activeMosques.isNotEmpty() && (_settings.value?.mosqueModeEnabled != false)) {
-                MosqueGeofenceManager.addMosqueGeofences(context, activeMosques)
-            } else {
-                MosqueGeofenceManager.removeMosqueGeofences(context)
-            }
+            MosqueGeofenceManager.syncMosqueGeofences(context)
             refreshPermissionStates()
         }
     }

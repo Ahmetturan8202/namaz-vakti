@@ -51,6 +51,21 @@ class BootReceiver : BroadcastReceiver() {
                         AlarmScheduler.scheduleAllAlarms(context, anchorDay, settings, daysMap)
                     }
                     com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
+                    com.example.geofence.MosqueGeofenceManager.syncMosqueGeofences(context)
+                    if (anchorDay != null && settings?.mosqueModeEnabled == true) {
+                        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                        if (alarmManager != null) {
+                            val hasActiveMosques = db.mosqueDao().getActiveMosques().isNotEmpty()
+                            AlarmScheduler.scheduleMosqueModeAlarms(
+                                context = context,
+                                alarmManager = alarmManager,
+                                todayEntity = anchorDay,
+                                settings = settings,
+                                daysMap = daysMap,
+                                hasActiveMosquesOverride = hasActiveMosques
+                            )
+                        }
+                    }
                     com.example.notification.ReligiousDayReminderManager.rescheduleReminders(context)
                     com.example.alarm.SpecialReminderScheduler.scheduleAll(context)
                     com.example.widget.PrayerWidgetProvider.updateAllWidgets(context)

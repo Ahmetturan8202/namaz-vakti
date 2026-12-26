@@ -52,7 +52,8 @@ internal data class WidgetPrayerUiData(
     val slots: List<WidgetPrayerSlot>,
     val isLocationLocked: Boolean,
     val missingBackgroundLocation: Boolean,
-    val lastQuranPage: Int
+    val lastQuranPage: Int,
+    val nextTriggerAtMillis: Long = 0L
 )
 
 internal object WidgetStateKeys {
@@ -67,6 +68,7 @@ internal object WidgetStateKeys {
     val COUNTDOWN = stringPreferencesKey("widget_countdown")
     val SLOTS_PACKED = stringPreferencesKey("widget_slots_packed")
     val STATE_UPDATED_AT = longPreferencesKey("widget_state_updated_at")
+    val NEXT_TRIGGER_AT_MILLIS = longPreferencesKey("widget_next_trigger_at_millis")
 }
 
 internal fun WidgetPrayerUiData.writeToPreferences(prefs: MutablePreferences) {
@@ -79,6 +81,7 @@ internal fun WidgetPrayerUiData.writeToPreferences(prefs: MutablePreferences) {
     prefs[WidgetStateKeys.NEXT_NAME] = nextName
     prefs[WidgetStateKeys.NEXT_TIME] = nextTime
     prefs[WidgetStateKeys.COUNTDOWN] = countdown
+    prefs[WidgetStateKeys.NEXT_TRIGGER_AT_MILLIS] = nextTriggerAtMillis
     prefs[WidgetStateKeys.SLOTS_PACKED] = slots.joinToString(";;") {
         "${it.label}|${it.time}|${it.isNext}"
     }
@@ -114,7 +117,8 @@ internal fun WidgetPrayerUiData.fromPreferences(prefs: Preferences): WidgetPraye
         slots = decodedSlots,
         isLocationLocked = prefs[WidgetStateKeys.IS_LOCATION_LOCKED] ?: isLocationLocked,
         missingBackgroundLocation = prefs[WidgetStateKeys.MISSING_BG_LOCATION] ?: missingBackgroundLocation,
-        lastQuranPage = prefs[WidgetStateKeys.LAST_QURAN_PAGE] ?: lastQuranPage
+        lastQuranPage = prefs[WidgetStateKeys.LAST_QURAN_PAGE] ?: lastQuranPage,
+        nextTriggerAtMillis = prefs[WidgetStateKeys.NEXT_TRIGGER_AT_MILLIS] ?: nextTriggerAtMillis
     )
 }
 
@@ -200,7 +204,8 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
         val tomorrowStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomorrowCal.time)
         val tomorrowDay = runCatching { prayerDao.getDay(tomorrowStr) }.getOrNull()
 
-        val now = Calendar.getInstance()
+        val nowMillis = System.currentTimeMillis()
+        val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
         val (nextName, nextTime, diffMinutes) = resolveNextPrayerForWidget(
             day = day,
@@ -223,6 +228,12 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
             )
         }
 
+        val nextTriggerAtMillis = calculateNextPrayerTriggerMillis(
+            day = day,
+            tomorrowDay = tomorrowDay,
+            nowMillis = nowMillis
+        )
+
         WidgetPrayerUiData(
             prayerDay = day,
             locationText = locationText,
@@ -234,9 +245,57 @@ internal suspend fun loadWidgetPrayerUiData(context: Context): WidgetPrayerUiDat
             slots = slots,
             isLocationLocked = isLocked,
             missingBackgroundLocation = missingBgLocation,
-            lastQuranPage = lastPage
+            lastQuranPage = lastPage,
+            nextTriggerAtMillis = nextTriggerAtMillis
         )
     }
+
+internal fun calculateNextPrayerTriggerMillis(
+    day: PrayerDayEntity?,
+    tomorrowDay: PrayerDayEntity?,
+    nowMillis: Long = System.currentTimeMillis()
+): Long {
+    if (day == null) return 0L
+    val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+
+    val prayers = listOf(
+        day.fajr,
+        day.sunrise,
+        day.dhuhr,
+        day.asr,
+        day.maghrib,
+        day.isha
+    )
+    for (timeStr in prayers) {
+        val parts = timeStr.trim().split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: continue
+        val m = parts.getOrNull(1)?.substringBefore(" ")?.toIntOrNull() ?: continue
+        val mins = h * 60 + m
+        if (mins > currentMinutes) {
+            val targetCal = (now.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, h)
+                set(Calendar.MINUTE, m)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            return targetCal.timeInMillis
+        }
+    }
+
+    val nextFajr = tomorrowDay?.fajr?.takeIf { it.isNotBlank() } ?: day.fajr
+    val parts = nextFajr.trim().split(":")
+    val h = parts.getOrNull(0)?.toIntOrNull() ?: 0
+    val m = parts.getOrNull(1)?.substringBefore(" ")?.toIntOrNull() ?: 0
+    val tomorrowCal = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, h)
+        set(Calendar.MINUTE, m)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return tomorrowCal.timeInMillis
+}
 
 internal fun resolveNextPrayerForWidget(
     day: PrayerDayEntity,
@@ -265,7 +324,10 @@ internal fun resolveNextPrayerForWidget(
 private fun toMinutesSafe(timeStr: String): Int {
     return try {
         val parts = timeStr.trim().split(":")
-        (parts[0].toInt() * 60) + parts[1].toInt()
+        if (parts.size < 2) return 0
+        val h = parts[0].toInt()
+        val m = parts[1].substringBefore(" ").toInt()
+        (h * 60) + m
     } catch (_: Exception) {
         0
     }

@@ -44,11 +44,11 @@ class MosqueRepository(
         latitude: Double,
         longitude: Double,
         address: String = "",
-        radiusMeters: Float = 35f,
+        radiusMeters: Float = 100f,
         isEnabled: Boolean = true
     ): Long = withContext(Dispatchers.IO) {
         val safeAddress = when {
-            address.isBlank() || address.startsWith("Koordinat:") || address.startsWith("Enlem:") -> "35m sanal çit"
+            address.isBlank() || address.startsWith("Koordinat:") || address.startsWith("Enlem:") -> "100m sanal çit"
             else -> address
         }
         val entity = MosqueEntity(
@@ -449,7 +449,7 @@ class MosqueRepository(
                         address = item.displaySubtitle.ifBlank {
                             if (cleanDistrict.isNotBlank()) "$cleanDistrict, $cleanCity" else cleanCity
                         },
-                        radiusMeters = 35f,
+                        radiusMeters = 100f,
                         isEnabled = true
                     )
                 )

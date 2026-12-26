@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -63,6 +66,9 @@ fun MosqueModeScreen(
     val hasFineLocation by viewModel.hasFineLocation.collectAsState()
     val hasBackgroundLocation by viewModel.hasBackgroundLocation.collectAsState()
     val hasDndAccess by viewModel.hasDndAccess.collectAsState()
+    val isLocationEnabled by viewModel.isLocationEnabled.collectAsState()
+    val lastDiagnostic by viewModel.lastDiagnostic.collectAsState()
+    val systemStatus by viewModel.systemStatus.collectAsState()
     val isGeofenceActive by viewModel.isGeofenceActive.collectAsState()
     val isSilenced by viewModel.isSilenced.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
@@ -123,7 +129,16 @@ fun MosqueModeScreen(
         }
     }
 
-    val isAllPermissionsGranted = hasFineLocation && hasBackgroundLocation && hasDndAccess
+    fun openLocationSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            openAppSettings()
+        }
+    }
+
+    val isAllPermissionsGranted = hasFineLocation && hasBackgroundLocation && hasDndAccess && isLocationEnabled
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -141,13 +156,16 @@ fun MosqueModeScreen(
                             text = when {
                                 isSilenced -> "Cihaz Sessizde (Konum / Cami)"
                                 timeSilenceConfig.isCurrentlySilenced -> "Cihaz Sessizde (${timeSilenceConfig.activePrayerName ?: "Vakit"})"
+                                !isAllPermissionsGranted -> "İzin gerekiyor"
                                 isGeofenceActive && timeSilenceConfig.masterEnabled -> "Konum + Vakit Modu Aktif"
                                 isGeofenceActive -> "Sanal Çit Aktif (${geofenceRadius.toInt()}m)"
                                 timeSilenceConfig.masterEnabled -> "Vakit Modu Aktif"
                                 else -> "Beklemede"
                             },
                             fontSize = 12.sp,
-                            color = if (isSilenced || timeSilenceConfig.isCurrentlySilenced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
+                            color = if (isSilenced || timeSilenceConfig.isCurrentlySilenced) MaterialTheme.colorScheme.primary
+                                    else if (!isAllPermissionsGranted) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.primary
                         )
                     }
                 },
@@ -233,6 +251,108 @@ fun MosqueModeScreen(
                         isTimeSilenceActive = timeSilenceConfig.masterEnabled,
                         silencedByTimeOnly = !isSilenced && timeSilenceConfig.isCurrentlySilenced
                     )
+                }
+
+                // Critical Permission Warning Card (shown only when Mosque Mode is enabled)
+                if ((settings?.mosqueModeEnabled ?: true) && (!hasBackgroundLocation || !isLocationEnabled || !hasDndAccess)) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(AppDimens.CardRadius),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                            ),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth().testTag("mosque_permission_warning_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "Cami Modu İçin Eksik İzinler Var",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                Text(
+                                    text = "Camiye girdiğinizde telefonun otomatik sessize alınabilmesi için aşağıdaki ayarların açık olması gerekir:",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!hasBackgroundLocation) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "• Arka plan konum: 'Her zaman'",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = { openAppSettings() },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("Ayarla", fontSize = 11.5.sp)
+                                        }
+                                    }
+                                }
+                                if (!isLocationEnabled) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "• Cihaz konum servisi (GPS) kapalı",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = { openLocationSettings() },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("Aç", fontSize = 11.5.sp)
+                                        }
+                                    }
+                                }
+                                if (!hasDndAccess) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "• Rahatsız Etmeyin (DND) izni",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = { openDndSettings() },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("İzin Ver", fontSize = 11.5.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 1) Ayrı Özellik: Vakit Gelince Sessize Al (Konumdan Bağımsız)
@@ -382,7 +502,7 @@ fun MosqueModeScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "Sadece cami binasını ve avlusunu kapsar (20m - 75m)",
+                                                text = "Sadece cami binasını ve avlusunu kapsar (50m - 200m)",
                                                 fontSize = 11.5.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -404,9 +524,10 @@ fun MosqueModeScreen(
 
                                     Slider(
                                         value = geofenceRadius,
-                                        onValueChange = { viewModel.updateGeofenceRadius(it) },
-                                        valueRange = 20f..75f,
-                                        steps = 10,
+                                        onValueChange = { viewModel.setGeofenceRadiusPreview(it) },
+                                        onValueChangeFinished = { viewModel.commitGeofenceRadius() },
+                                        valueRange = 50f..200f,
+                                        steps = 14,
                                         colors = SliderDefaults.colors(
                                             thumbColor = MaterialTheme.colorScheme.primary,
                                             activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -422,20 +543,22 @@ fun MosqueModeScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "20m (Dar)",
+                                            text = "50m (Dar)",
                                             fontSize = 10.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (geofenceRadius.toInt() == 50) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (geofenceRadius.toInt() == 50) FontWeight.Bold else FontWeight.Normal
                                         )
                                         Text(
-                                            text = "35m (Önerilen)",
+                                            text = "100m (Önerilen)",
                                             fontSize = 10.5.sp,
-                                            color = if (geofenceRadius.toInt() == 35) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = if (geofenceRadius.toInt() == 35) FontWeight.Bold else FontWeight.Normal
+                                            color = if (geofenceRadius.toInt() == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (geofenceRadius.toInt() == 100) FontWeight.Bold else FontWeight.Normal
                                         )
                                         Text(
-                                            text = "75m (Geniş)",
+                                            text = "200m (Geniş)",
                                             fontSize = 10.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (geofenceRadius.toInt() == 200) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = if (geofenceRadius.toInt() == 200) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }
                                 }
@@ -725,6 +848,53 @@ fun MosqueModeScreen(
                         }
                     )
                 }
+
+                // Son Algılama Teşhis Satırı
+                item {
+                    Card(
+                        shape = RoundedCornerShape(AppDimens.CardRadius),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth().testTag("mosque_last_diagnostic_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                val diagText = if (lastDiagnostic != null) {
+                                    val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastDiagnostic!!.timestamp))
+                                    "Son algılama: $timeFmt - ${lastDiagnostic!!.mosqueName} (${lastDiagnostic!!.result})"
+                                } else {
+                                    "Son algılama: Henüz bir işlem kaydedilmedi"
+                                }
+                                Text(
+                                    text = diagText,
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (systemStatus != null && systemStatus!!.text.isNotBlank()) {
+                                val sysTimeFmt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(systemStatus!!.timestamp))
+                                Text(
+                                    text = "Çit durumu: $sysTimeFmt - ${systemStatus!!.text}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                    modifier = Modifier.testTag("mosque_system_status_text")
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -732,6 +902,7 @@ fun MosqueModeScreen(
     if (showSavedMosquesSheet) {
         SavedMosquesBottomSheet(
             mosques = mosques,
+            radiusMeters = geofenceRadius.toInt(),
             onDismiss = { showSavedMosquesSheet = false },
             onToggleMosque = { id, isChecked ->
                 viewModel.toggleMosque(id, isChecked)
@@ -1292,16 +1463,20 @@ fun MosqueStatusCard(
     silencedByTimeOnly: Boolean = false
 ) {
     val isReady = isAllGranted || isTimeSilenceActive
+    val hasPermissionIssue = !isAllGranted && !isSilenced
+
     Card(
         shape = RoundedCornerShape(AppDimens.CardRadius),
         colors = CardDefaults.cardColors(
             containerColor = if (isSilenced) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+            else if (hasPermissionIssue) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
             else if (isReady) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
             else MaterialTheme.colorScheme.surfaceContainer
         ),
         border = BorderStroke(
             1.dp,
             if (isSilenced) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            else if (hasPermissionIssue) MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
             else if (isReady) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
             else MaterialTheme.colorScheme.outlineVariant
         ),
@@ -1318,6 +1493,7 @@ fun MosqueStatusCard(
                     .clip(CircleShape)
                     .background(
                         if (isSilenced) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        else if (hasPermissionIssue) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
                         else if (isReady) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                         else MaterialTheme.colorScheme.surfaceContainerHigh
                     ),
@@ -1325,11 +1501,15 @@ fun MosqueStatusCard(
             ) {
                 Icon(
                     imageVector = if (isSilenced) Icons.AutoMirrored.Filled.VolumeOff
+                    else if (hasPermissionIssue) Icons.Default.Warning
                     else if (isAllGranted) Icons.Default.Mosque
                     else if (isTimeSilenceActive) Icons.Default.Schedule
                     else Icons.Default.Shield,
                     contentDescription = null,
-                    tint = if (isSilenced) MaterialTheme.colorScheme.primary else if (isReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isSilenced) MaterialTheme.colorScheme.primary
+                           else if (hasPermissionIssue) MaterialTheme.colorScheme.error
+                           else if (isReady) MaterialTheme.colorScheme.primary
+                           else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1337,17 +1517,19 @@ fun MosqueStatusCard(
             Column {
                 Text(
                     text = if (isSilenced) "Cihaz Şu An Sessizde"
+                    else if (hasPermissionIssue) "İzin gerekiyor"
                     else if (isAllGranted && isTimeSilenceActive) "Konum + Vakit Modu Hazır"
                     else if (isAllGranted) "Akıllı Cami Modu Hazır"
                     else if (isTimeSilenceActive) "Vakit Bazlı Sessize Alma Aktif"
                     else "İzinlerin Tamamlanması Gerekiyor",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (hasPermissionIssue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = if (isSilenced && silencedByTimeOnly) "Vakit bazlı sessizlik aktif. Süre bitince ses açılacaktır."
                     else if (isSilenced) "Cami alanındasınız. Çıkıldığında ses açılacaktır."
+                    else if (hasPermissionIssue) "Camiye girdiğinizde algılanabilmesi için gerekli izinleri tamamlayın."
                     else if (isAllGranted && isTimeSilenceActive) "Hem camiye girdiğinizde hem de seçili vakitlerde sessize alınır."
                     else if (isAllGranted) "Kayıtlı camilere yaklaşıldığında otomatik devreye girer."
                     else if (isTimeSilenceActive) "Konum modu için aşağıdaki adımları da tamamlayabilirsiniz."
@@ -1647,6 +1829,7 @@ fun MosqueFeatureRow(
 @Composable
 fun SavedMosquesBottomSheet(
     mosques: List<MosqueEntity>,
+    radiusMeters: Int = 100,
     onDismiss: () -> Unit,
     onToggleMosque: (Long, Boolean) -> Unit,
     onDeleteMosque: (MosqueEntity) -> Unit,
@@ -1720,7 +1903,7 @@ fun SavedMosquesBottomSheet(
                                 }
                             }
                             Text(
-                                text = "${mosques.count { it.isEnabled }} aktif çit takip ediliyor (100m)",
+                                text = "${mosques.count { it.isEnabled }} aktif çit takip ediliyor (${radiusMeters}m)",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
