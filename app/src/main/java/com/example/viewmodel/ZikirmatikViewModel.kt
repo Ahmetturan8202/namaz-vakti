@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
+import com.example.data.local.ZikirDailyTracker
 import com.example.data.local.entity.CustomDhikrEntity
 import com.example.data.local.entity.DhikrEntity
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -86,6 +88,8 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
             Log.w("ZikirmatikVM", "Could not init ToneGenerator", e)
         }
 
+        ZikirDailyTracker.refresh(application)
+
         viewModelScope.launch(Dispatchers.IO) {
             dhikrDao.insertIfAbsent(
                 DhikrEntity(
@@ -105,6 +109,19 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
         }
+        viewModelScope.launch {
+            com.example.data.backup.BackupManager.restoreRevision
+                .drop(1)
+                .collect {
+                    reloadFromPreferences()
+                }
+        }
+    }
+
+    fun reloadFromPreferences() {
+        _isSoundEnabled.value = prefs.getBoolean("key_sound_enabled", true)
+        _isVibrationEnabled.value = prefs.getBoolean("key_vibration_enabled", true)
+        ZikirDailyTracker.refresh(getApplication())
     }
 
     fun toggleSound() {
@@ -144,6 +161,7 @@ class ZikirmatikViewModel(application: Application) : AndroidViewModel(applicati
 
         viewModelScope.launch(Dispatchers.IO) {
             val updated = dhikrDao.incrementAndGet(id = 1) ?: return@launch
+            ZikirDailyTracker.recordIncrement(getApplication(), delta = 1)
             if (_isVibrationEnabled.value) {
                 val hapticType = when {
                     updated.count == 99 || (updated.target > 0 && updated.count == updated.target) ->

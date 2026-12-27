@@ -3,11 +3,13 @@ package com.example.ui.screens
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -31,11 +33,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.FeatureTourCatalog
 import kotlin.math.abs
 import com.example.data.local.HomeCardPreferences
+import com.example.data.local.HomeGreetingLogic
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.QuranReadingTracker
 import com.example.data.local.RamadanHelper
 import com.example.data.local.SpecialReminderPreferences
 import com.example.data.local.SpecialReminderSettings
+import com.example.data.local.ZikirDailyTracker
 import com.example.data.local.entity.AlarmSettingsEntity
 import com.example.data.local.entity.PrayerDayEntity
 import com.example.ui.components.HomeCardsEditorSheet
@@ -86,6 +90,9 @@ fun HomeScreen(
     onOpenKaza: () -> Unit = {},
     onOpenPrayerStats: () -> Unit = {},
     onOpenEsmaulHusna: (Int?) -> Unit = {},
+    onOpenDayTimeline: () -> Unit = {},
+    upcomingDays: List<PrayerDayEntity> = emptyList(),
+    onOpenSettings: () -> Unit = {},
     activeCoachMarkTargetKey: String? = null
 ) {
     val context = LocalContext.current
@@ -112,9 +119,14 @@ fun HomeScreen(
         )
     }
 
+    val greetingText = remember(nowSeconds / 60) {
+        HomeGreetingLogic.greetingForTime(java.time.LocalTime.now())
+    }
+
     LaunchedEffect(context) {
         HomeCardPreferences.ensureInitialized(context)
         QuranReadingTracker.refresh(context)
+        ZikirDailyTracker.refresh(context)
     }
     val cardsConfig by HomeCardPreferences.config.collectAsStateWithLifecycle()
     val quranDailyProgress by QuranReadingTracker.progress.collectAsStateWithLifecycle()
@@ -231,12 +243,16 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged { viewportHeightPx = it.height }
-            .verticalScroll(scrollState)
-            .widthIn(max = 600.dp)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize()
+                .onSizeChanged { viewportHeightPx = it.height }
+                .verticalScroll(scrollState)
             .padding(
                 PaddingValues(
                     start = AppDimens.ScreenHorizontal,
@@ -254,13 +270,15 @@ fun HomeScreen(
             cityText = cityText,
             districtText = districtText,
             dateLine = dateLine,
+            greetingText = greetingText,
             isLoading = isLoading,
             onOpenDistrictPicker = onOpenDistrictPicker,
             onRefreshLocation = onRefreshLocation,
             onOpenKuran = onOpenKuran,
             onOpenReligiousDays = onOpenReligiousDays,
             onOpenAllPrayersPanel = onOpenAllPrayersPanel,
-            onOpenCardsEditor = { showCardsEditor = true }
+            onOpenCardsEditor = { showCardsEditor = true },
+            onOpenSettings = onOpenSettings
         )
 
         if (ramadanStatus.isRamadanActive && reminderSettings.ramadanModeEnabled) {
@@ -291,6 +309,8 @@ fun HomeScreen(
             onOpenKaza = onOpenKaza,
             onOpenPrayerStats = onOpenPrayerStats,
             onOpenEsmaulHusna = onOpenEsmaulHusna,
+            onOpenDayTimeline = onOpenDayTimeline,
+            upcomingDays = upcomingDays,
             selectedCity = cityText
         )
 
@@ -315,6 +335,7 @@ fun HomeScreen(
                 Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
             }
         )
+    }
     }
 
     if (showCardsEditor) {

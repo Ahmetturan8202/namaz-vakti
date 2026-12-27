@@ -15,7 +15,16 @@ enum class FeatureTourTargetScreen {
     ESMAUL_HUSNA,
     PRAYER_STATS,
     WIDGET_GUIDE,
-    SETTINGS
+    SETTINGS,
+    DISCOVER,
+    QURAN_AUDIO,
+    QURAN_MEAL,
+    HATIM_PLAN,
+    QURAN_DUAS,
+    DAY_TIMELINE,
+    EXTRA_CITIES,
+    BADGES,
+    WEEKLY_SUMMARY
 }
 
 data class FeatureTourEntry(
@@ -237,6 +246,139 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_HERO_COUNTDOWN_CARD,
             coachMarkTitle = "Ana ekran kartlarında da şehrinizin camileri",
             coachMarkMessage = "Ayarlar > Görünüm bölümünden ana ekran widget'ları için cami fotoğrafı arka planını yönetebilirsiniz."
+        ),
+        // v114 — Yeni Özellik Paketi 1/3
+        FeatureTourEntry(
+            id = "discover_tab_v114",
+            versionCode = 114,
+            title = "Keşfet Sekmesi",
+            description = "Kur'an, namaz, zaman ve diğer tüm araçlara tek yerden arama yaparak ulaşın. Ayarlar artık sağ üstteki dişli simgesinde.",
+            targetScreen = FeatureTourTargetScreen.DISCOVER,
+            targetKey = "nav_tab_kesfet",
+            coachMarkTitle = "Keşfet",
+            coachMarkMessage = "Tüm araçlara düzenli kartlarla ve arama kutusuyla buradan ulaşabilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "quran_audio_v114",
+            versionCode = 114,
+            title = "Kur'an Dinle",
+            description = "Dört farklı hafızla ayet ayet tilavet dinleyin, sureleri çevrimdışı indirin ve uyku zamanlayıcısını kullanın.",
+            targetScreen = FeatureTourTargetScreen.QURAN_AUDIO,
+            targetKey = "discover_card_quran_audio",
+            coachMarkTitle = "Kur'an Dinle",
+            coachMarkMessage = "Ayet ayet sesli tilavet, hız ve tekrar ayarlarıyla arka planda kesintisiz dinleyebilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "quran_meal_search_v114",
+            versionCode = 114,
+            title = "Meal ve Arama",
+            description = "Diyanet mealini tek seferde indirip çevrimdışı okuyun ve Türkçe duyarlı arama ile istediğiniz ayete atlayın.",
+            targetScreen = FeatureTourTargetScreen.QURAN_MEAL,
+            targetKey = "discover_card_quran_meal",
+            coachMarkTitle = "Meal ve Arama",
+            coachMarkMessage = "Diyanet mealini cihazınıza indirerek ayetler içinde hızlı arama yapabilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "hatim_plan_v114",
+            versionCode = 114,
+            title = "Hatim Planı",
+            description = "604 sayfalık hatim hedefinizi belirleyin, günlük ilerlemenizi ve tahmini bitiş tarihini takip edin.",
+            targetScreen = FeatureTourTargetScreen.HATIM_PLAN,
+            targetKey = "discover_card_hatim_plan",
+            coachMarkTitle = "Hatim Planı",
+            coachMarkMessage = "Okuyucuda 20 saniye kaldığınız sayfalar hatim planınıza otomatik olarak eklenir."
+        ),
+        FeatureTourEntry(
+            id = "quran_duas_v114",
+            versionCode = 114,
+            title = "Kur'an'dan Dualar",
+            description = "Konularına göre ayrılmış Kur'an ayetlerinden duaları okuyun, favorileyin, paylaşın ve dinleyin.",
+            targetScreen = FeatureTourTargetScreen.QURAN_DUAS,
+            targetKey = "discover_card_quran_duas",
+            coachMarkTitle = "Kur'an'dan Dualar",
+            coachMarkMessage = "Ayet duaları Arapça metni ve Diyanet mealiyle konularına göre listelenir."
+        ),
+        // v114 — Yeni Özellik Paketi 2/3
+        FeatureTourEntry(
+            id = "day_timeline_v114",
+            versionCode = 114,
+            title = "Günün Zaman Çizelgesi",
+            description = "Güneşin gün içindeki yayı, işrak/kuşluk, kerahat, evvabin, gece yarısı ve teheccüd vakitleri ile isteğe bağlı hatırlatıcılar.",
+            targetScreen = FeatureTourTargetScreen.DAY_TIMELINE,
+            targetKey = "discover_card_day_timeline",
+            coachMarkTitle = "Günün Zaman Çizelgesi",
+            coachMarkMessage = "Günün tüm ara vakitlerini güneş yayı üzerinde inceleyin ve açıklamalarına dokunun."
+        ),
+        FeatureTourEntry(
+            id = "wake_task_snooze_v114",
+            versionCode = 114,
+            title = "Uyandırma Görevi ve Erteleme",
+            description = "Sabah alarmını kapatmadan önce isteğe bağlı matematik, sallama veya sıralama görevi, erteleme ve kademeli ses artışı.",
+            targetScreen = FeatureTourTargetScreen.SETTINGS,
+            targetKey = "settings_wake_task_section",
+            coachMarkTitle = "Uyandırma Görevi",
+            coachMarkMessage = "Ayarlar bölümünden sabah alarmı için görev ve erteleme tercihlerinizi belirleyebilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "extra_cities_v114",
+            versionCode = 114,
+            title = "Başka Şehirler",
+            description = "Ana şehrinizi bozmadan en fazla 5 ek şehrin 30 günlük Diyanet vakitlerini çevrimdışı takip edin.",
+            targetScreen = FeatureTourTargetScreen.EXTRA_CITIES,
+            targetKey = "discover_card_extra_cities",
+            coachMarkTitle = "Başka Şehirler",
+            coachMarkMessage = "Eklediğiniz şehirleri tek dokunuşla görüntüleyin veya onay vererek ana şehriniz yapın."
+        ),
+        FeatureTourEntry(
+            id = "backup_restore_v114",
+            versionCode = 114,
+            title = "Yedekle ve Geri Yükle",
+            description = "Namaz takibi, kaza, zikir, yer imleri, hatim planı, camiler ve ayarlarınızı tek bir JSON dosyasına yedekleyin.",
+            targetScreen = FeatureTourTargetScreen.SETTINGS,
+            targetKey = "settings_backup_section",
+            coachMarkTitle = "Yedekleme",
+            coachMarkMessage = "Ayarlar > Yedekleme üzerinden verilerinizi güvenle dışa aktarabilir veya geri yükleyebilirsiniz."
+        ),
+        // v114 — Yeni Özellik Paketi 3A
+        FeatureTourEntry(
+            id = "color_themes_v114",
+            versionCode = 114,
+            title = "Yeni Renk Temaları ve Tam Siyah (AMOLED)",
+            description = "Altı özenle seçilmiş renk paleti ve OLED ekranlar için tam siyah koyu mod seçeneği eklendi.",
+            targetScreen = FeatureTourTargetScreen.SETTINGS,
+            targetKey = "settings_theme_colors_section",
+            coachMarkTitle = "Renk Temaları",
+            coachMarkMessage = "Ayarlar > Görünüm altından renk paletinizi ve AMOLED tam siyah modunu seçebilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "today_summary_card_v114",
+            versionCode = 114,
+            title = "Bugün Özet Kartı ve Selamlama",
+            description = "Ana ekranda günün saatine göre selamlama, hicri tarih ve isteğe bağlı 'Bugün' üç halkalı özet kartı.",
+            targetScreen = FeatureTourTargetScreen.HOME,
+            targetKey = ANCHOR_MORE_MENU,
+            coachMarkTitle = "Bugün Özet Kartı",
+            coachMarkMessage = "Sağ üstteki '...' > Kartları düzenle menüsünden isteğe bağlı 'Bugün' kartını açabilirsiniz."
+        ),
+        FeatureTourEntry(
+            id = "badges_v114",
+            versionCode = 114,
+            title = "Rozetler",
+            description = "Namaz serisi, hatim, Kur'an okuma, zikir, kaza ve Esmaül Hüsna kilometre taşlarını takip edin.",
+            targetScreen = FeatureTourTargetScreen.BADGES,
+            targetKey = "discover_card_badges",
+            coachMarkTitle = "Rozetler",
+            coachMarkMessage = "Mevcut verilerinizden kazandığınız rozetler otomatik değerlendirilir ve ilerlemeniz gösterilir."
+        ),
+        FeatureTourEntry(
+            id = "weekly_summary_v114",
+            versionCode = 114,
+            title = "Haftalık Özet",
+            description = "Son 7 günlük namaz, Kur'an ve zikir verilerinizi önceki haftayla karşılaştırın; dilerseniz Pazar akşamı özet alın.",
+            targetScreen = FeatureTourTargetScreen.WEEKLY_SUMMARY,
+            targetKey = "discover_card_weekly_summary",
+            coachMarkTitle = "Haftalık Özet",
+            coachMarkMessage = "Keşfet sekmesinden haftalık gelişiminizi görebilir ve Pazar akşamı bildirimini yönetebilirsiniz."
         )
     )
 

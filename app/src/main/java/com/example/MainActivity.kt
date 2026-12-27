@@ -31,10 +31,14 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TESBIHAT = "com.example.EXTRA_OPEN_TESBIHAT"
+        const val EXTRA_OPEN_QURAN_AUDIO = "com.example.EXTRA_OPEN_QURAN_AUDIO"
+        const val EXTRA_OPEN_WEEKLY_SUMMARY = "com.example.EXTRA_OPEN_WEEKLY_SUMMARY"
     }
 
     private val prayerViewModel: PrayerViewModel by viewModels()
     private val openTesbihatNonce = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val openQuranAudioNonce = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val openWeeklySummaryNonce = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -49,14 +53,26 @@ class MainActivity : ComponentActivity() {
                 openTesbihatNonce.value += 1
                 intent.removeExtra(EXTRA_OPEN_TESBIHAT)
             }
+            if (intent?.getBooleanExtra(EXTRA_OPEN_QURAN_AUDIO, false) == true) {
+                openQuranAudioNonce.value += 1
+                intent.removeExtra(EXTRA_OPEN_QURAN_AUDIO)
+            }
+            if (intent?.getBooleanExtra(EXTRA_OPEN_WEEKLY_SUMMARY, false) == true) {
+                openWeeklySummaryNonce.value += 1
+                intent.removeExtra(EXTRA_OPEN_WEEKLY_SUMMARY)
+            }
         }
 
         setContent {
             val tesbihatNonce by openTesbihatNonce.collectAsState()
+            val quranAudioNonce by openQuranAudioNonce.collectAsState()
+            val weeklySummaryNonce by openWeeklySummaryNonce.collectAsState()
             MyApplicationTheme {
                 MainScreen(
                     viewModel = prayerViewModel,
-                    openTesbihatNonce = tesbihatNonce
+                    openTesbihatNonce = tesbihatNonce,
+                    openQuranAudioNonce = quranAudioNonce,
+                    openWeeklySummaryNonce = weeklySummaryNonce
                 )
             }
         }
@@ -71,6 +87,14 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_TESBIHAT, false)) {
             openTesbihatNonce.value += 1
             intent.removeExtra(EXTRA_OPEN_TESBIHAT)
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_QURAN_AUDIO, false)) {
+            openQuranAudioNonce.value += 1
+            intent.removeExtra(EXTRA_OPEN_QURAN_AUDIO)
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_WEEKLY_SUMMARY, false)) {
+            openWeeklySummaryNonce.value += 1
+            intent.removeExtra(EXTRA_OPEN_WEEKLY_SUMMARY)
         }
     }
 

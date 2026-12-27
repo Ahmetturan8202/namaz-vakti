@@ -76,6 +76,32 @@ class SpecialReminderPreferences(
         dataStore.edit { it[KEY_THURSDAY_KEHF_ENABLED] = enabled }
     }
 
+    suspend fun restoreSettings(settings: SpecialReminderSettings, overwrite: Boolean) {
+        dataStore.edit { prefs ->
+            if (overwrite || KEY_RAMADAN_MODE_ENABLED !in prefs) {
+                prefs[KEY_RAMADAN_MODE_ENABLED] = settings.ramadanModeEnabled
+            }
+            if (overwrite || KEY_SAHUR_REMINDER_ENABLED !in prefs) {
+                prefs[KEY_SAHUR_REMINDER_ENABLED] = settings.sahurReminderEnabled
+            }
+            if (overwrite || KEY_SAHUR_MINUTES_BEFORE !in prefs) {
+                prefs[KEY_SAHUR_MINUTES_BEFORE] = settings.sahurMinutesBefore.coerceIn(5, 180)
+            }
+            if (overwrite || KEY_IFTAR_REMINDER_ENABLED !in prefs) {
+                prefs[KEY_IFTAR_REMINDER_ENABLED] = settings.iftarReminderEnabled
+            }
+            if (overwrite || KEY_FRIDAY_REMINDER_ENABLED !in prefs) {
+                prefs[KEY_FRIDAY_REMINDER_ENABLED] = settings.fridayReminderEnabled
+            }
+            if (overwrite || KEY_FRIDAY_MINUTES_BEFORE !in prefs) {
+                prefs[KEY_FRIDAY_MINUTES_BEFORE] = settings.fridayMinutesBefore.coerceIn(5, 180)
+            }
+            if (overwrite || KEY_THURSDAY_KEHF_ENABLED !in prefs) {
+                prefs[KEY_THURSDAY_KEHF_ENABLED] = settings.thursdayKehfEnabled
+            }
+        }
+    }
+
     companion object {
         private val KEY_RAMADAN_MODE_ENABLED = booleanPreferencesKey("ramadan_mode_enabled")
         private val KEY_SAHUR_REMINDER_ENABLED = booleanPreferencesKey("sahur_reminder_enabled")

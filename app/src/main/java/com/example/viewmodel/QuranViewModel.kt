@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -161,9 +162,55 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             pdfRepository.ensureInitialized()
         }
+        viewModelScope.launch {
+            com.example.data.backup.BackupManager.restoreRevision
+                .drop(1)
+                .collect {
+                    reloadFromPreferences()
+                }
+        }
     }
 
     fun getInitialPage(): Int = _currentPage.value
+
+    fun reloadFromPreferences() {
+        val restoredMode = if (prefs.getString(PREF_KEY_READER_MODE, QuranReaderMode.MUSHAF.id) == QuranReaderMode.TEXT.id) {
+            QuranReaderMode.TEXT
+        } else {
+            QuranReaderMode.MUSHAF
+        }
+        _readerMode.value = restoredMode
+        _pageTurnEffect.value = if (prefs.getString(PREF_KEY_PAGE_TURN_EFFECT, QuranPageTurnEffect.CURL.id) == QuranPageTurnEffect.SLIDE.id) {
+            QuranPageTurnEffect.SLIDE
+        } else {
+            QuranPageTurnEffect.CURL
+        }
+        _isTurnSoundEnabled.value = prefs.getBoolean(PREF_KEY_TURN_SOUND, false)
+        _textFontSizeSp.value = prefs.getFloat(PREF_KEY_TEXT_FONT_SIZE, 28f).coerceIn(22f, 40f)
+        _textLineHeight.value = prefs.getFloat(PREF_KEY_TEXT_LINE_HEIGHT, 2.0f).coerceIn(1.8f, 2.2f)
+        _textFontOption.value = if (prefs.getString(PREF_KEY_TEXT_FONT_FAMILY, QuranTextFontOption.SERIF.id) == QuranTextFontOption.SANS_SERIF.id) {
+            QuranTextFontOption.SANS_SERIF
+        } else {
+            QuranTextFontOption.SERIF
+        }
+        _nightMode.value = prefs.getBoolean(PREF_KEY_NIGHT_MODE, false)
+
+        val prefPage = QuranPdfPageMapper.normalizeSavedPage(prefs.getInt(PREF_KEY_LAST_PAGE, 0))
+        viewModelScope.launch {
+            val roomLast = withContext(Dispatchers.IO) {
+                quranDao.getLastReadDirect()
+            }
+            val safePage = if (roomLast != null && roomLast.pageNumber in QuranPdfPageMapper.MIN_MUSHAF_PAGE..QuranCatalog.TOTAL_PAGES) {
+                QuranPdfPageMapper.normalizeSavedPage(roomLast.pageNumber)
+            } else {
+                prefPage
+            }
+            _currentPage.value = safePage
+            _currentSurah.value = QuranCatalog.getSurahForPage(safePage)
+            _currentJuz.value = QuranCatalog.getJuzForPage(safePage)
+            checkBookmarkStatus(safePage)
+        }
+    }
 
     private fun loadInitialLastRead() {
         viewModelScope.launch {

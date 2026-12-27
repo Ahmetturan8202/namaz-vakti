@@ -220,8 +220,8 @@ fun QiblaScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .widthIn(max = 600.dp)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = AppDimens.ScreenHorizontal)
                 .padding(top = AppDimens.SpaceXS, bottom = bottomContentPadding),

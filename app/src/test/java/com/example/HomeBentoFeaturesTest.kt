@@ -265,6 +265,7 @@ class HomeBentoFeaturesTest {
         assertEquals(
             listOf(
                 HomeCardId.NEXT_PRAYER,
+                HomeCardId.TODAY_SUMMARY,
                 HomeCardId.PRAYER_TRACKING,
                 HomeCardId.QURAN,
                 HomeCardId.RELIGIOUS_DAYS,
@@ -272,12 +273,15 @@ class HomeBentoFeaturesTest {
                 HomeCardId.ZIKIR,
                 HomeCardId.DAILY_VERSE,
                 HomeCardId.ESMAUL_HUSNA,
+                HomeCardId.DAY_TIMELINE,
                 HomeCardId.MOSQUE_MODE
             ),
             defaultConfig.order
         )
+        assertTrue(defaultConfig.isVisible(HomeCardId.TODAY_SUMMARY))
         assertFalse(defaultConfig.isVisible(HomeCardId.ESMAUL_HUSNA))
-        assertEquals(8, defaultConfig.visibleOrderedCards().size)
+        assertFalse(defaultConfig.isVisible(HomeCardId.DAY_TIMELINE))
+        assertEquals(9, defaultConfig.visibleOrderedCards().size)
 
         HomeCardPreferences.setCardVisible(context, HomeCardId.MOSQUE_MODE, false)
         val customOrder = listOf(HomeCardId.QURAN, HomeCardId.NEXT_PRAYER)
@@ -287,8 +291,8 @@ class HomeBentoFeaturesTest {
         assertNotNull(reloaded)
         assertFalse(reloaded.isVisible(HomeCardId.MOSQUE_MODE))
         assertEquals(HomeCardId.QURAN, reloaded.order.first())
-        assertEquals(9, reloaded.order.size)
-        assertEquals(7, reloaded.visibleOrderedCards().size)
+        assertEquals(11, reloaded.order.size)
+        assertEquals(8, reloaded.visibleOrderedCards().size)
     }
 
     @Test

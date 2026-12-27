@@ -19,4 +19,5 @@
     <string name="widget_kuran_name">Kur\'an-ı Kerim</string>
     <string name="widget_kuran_desc">Kaldığınız sayfadan tek tıkla Kur\'an-ı Kerim\'i açan 1x1 kısayol kartı.</string>
     <string name="kuran_title">Kur\'an-ı Kerim</string>
+    <string name="quran_audio_notification_channel_name">Kur\'an Dinle</string>
 </resources>

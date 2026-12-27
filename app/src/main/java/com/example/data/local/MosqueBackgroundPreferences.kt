@@ -30,14 +30,23 @@ object MosqueBackgroundPreferences {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            val prefs = prefs(context)
-            _settings.value = MosqueBackgroundSettings(
-                enabled = prefs.getBoolean(KEY_ENABLED, true),
-                wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, false),
-                showOnWidgets = prefs.getBoolean(KEY_SHOW_ON_WIDGETS, true)
-            )
+            _settings.value = readSettings(context)
             initialized = true
         }
+    }
+
+    fun readSettings(context: Context): MosqueBackgroundSettings {
+        val prefs = prefs(context)
+        return MosqueBackgroundSettings(
+            enabled = prefs.getBoolean(KEY_ENABLED, true),
+            wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, false),
+            showOnWidgets = prefs.getBoolean(KEY_SHOW_ON_WIDGETS, true)
+        )
+    }
+
+    fun reload(context: Context) {
+        _settings.value = readSettings(context)
+        initialized = true
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {

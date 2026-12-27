@@ -62,6 +62,7 @@ class PrayerTimesRefreshWorker(
                     AlarmScheduler.scheduleAllAlarms(applicationContext, anchorDay, settings, daysMap)
                     PrayerTimeSilenceManager.scheduleAllAlarms(applicationContext)
                     SpecialReminderScheduler.scheduleAll(applicationContext)
+                    com.example.alarm.DayTimelineReminderScheduler.rescheduleAll(applicationContext)
                     scheduleActiveWidgetTickAlarms(applicationContext, anchorDay)
                 }
                 WidgetUpdateHelper.updateAllSuspend(applicationContext)

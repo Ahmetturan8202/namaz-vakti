@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTimeFilled
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.Settings
@@ -54,6 +56,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.data.local.DiscoverTarget
+import com.example.data.local.QuranPdfPageMapper
+import com.example.data.local.QuranReadingTracker
+import com.example.service.QuranAudioController
+import com.example.ui.components.QuranMiniPlayerBar
+import com.example.ui.navigation.MainOverlayStack
+import com.example.ui.navigation.OverlayRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -142,13 +155,16 @@ private data class NavTabItem(
 @Composable
 fun MainScreen(
     viewModel: PrayerViewModel,
-    openTesbihatNonce: Int = 0
+    openTesbihatNonce: Int = 0,
+    openQuranAudioNonce: Int = 0,
+    openWeeklySummaryNonce: Int = 0
 ) {
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     val zikirmatikViewModel: ZikirmatikViewModel = viewModel()
 
     val todayPrayer by viewModel.todayPrayer.collectAsState()
+    val upcomingDays by viewModel.upcomingDays.collectAsState()
     val alarmSettings by viewModel.alarmSettings.collectAsState()
     val nextPrayerName by viewModel.nextPrayerName.collectAsState()
     val nextPrayerTime by viewModel.nextPrayerTime.collectAsState()
@@ -165,37 +181,52 @@ fun MainScreen(
     val isDiyanetDataLoading by viewModel.isDiyanetDataLoading.collectAsState()
     val isOfflineData by viewModel.isOfflineData.collectAsState()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var zikirMode by remember { mutableStateOf(ZikirMode.ZIKIRMATIK) }
     var showSoundPicker by remember { mutableStateOf(false) }
     var soundPickerPrayerName by remember { mutableStateOf<String?>(null) }
     var showAllPrayersPanel by remember { mutableStateOf(false) }
     var wheelPickerTarget by remember { mutableStateOf<WheelPickerTarget?>(null) }
-    var showReligiousDaysScreen by remember { mutableStateOf(false) }
-    var showImsakiyeScreen by remember { mutableStateOf(false) }
-    var showKazaScreen by remember { mutableStateOf(false) }
-    var showEsmaulHusnaScreen by remember { mutableStateOf(false) }
+    var overlayStack by rememberSaveable(stateSaver = MainOverlayStack.Saver) {
+        mutableStateOf(MainOverlayStack())
+    }
     var esmaInitialSelectedNumber by remember { mutableStateOf<Int?>(null) }
-    var showPrayerStatsScreen by remember { mutableStateOf(false) }
+    var audioInitialSurah by remember { mutableStateOf<Int?>(null) }
+    var audioInitialAyah by remember { mutableStateOf<Int?>(null) }
     var showReligiousDaysSheet by remember { mutableStateOf(false) }
     var religiousDayRemindersEnabled by remember {
         mutableStateOf(ReligiousDayReminderManager.isEnabled(context))
     }
-
-    fun closeAllOverlays() {
-        showReligiousDaysScreen = false
-        showImsakiyeScreen = false
-        showKazaScreen = false
-        showEsmaulHusnaScreen = false
-        esmaInitialSelectedNumber = null
-        showPrayerStatsScreen = false
+    val restoreRevision by com.example.data.backup.BackupManager.restoreRevision.collectAsState()
+    LaunchedEffect(restoreRevision) {
+        religiousDayRemindersEnabled = ReligiousDayReminderManager.isEnabled(context)
     }
 
-    val hasAnyOverlayOpen = showReligiousDaysScreen ||
-        showImsakiyeScreen ||
-        showKazaScreen ||
-        showEsmaulHusnaScreen ||
-        showPrayerStatsScreen
+    val audioState by QuranAudioController.state.collectAsState()
+
+    fun pushOverlay(route: OverlayRoute) {
+        overlayStack = overlayStack.push(route)
+    }
+
+    fun popOverlay() {
+        val leaving = overlayStack.current
+        if (leaving == OverlayRoute.ESMAUL_HUSNA) {
+            esmaInitialSelectedNumber = null
+        } else if (leaving == OverlayRoute.QURAN_AUDIO) {
+            audioInitialSurah = null
+            audioInitialAyah = null
+        }
+        overlayStack = overlayStack.pop()
+    }
+
+    fun closeAllOverlays() {
+        esmaInitialSelectedNumber = null
+        audioInitialSurah = null
+        audioInitialAyah = null
+        overlayStack = overlayStack.clear()
+    }
+
+    val hasAnyOverlayOpen = overlayStack.isNotEmpty
 
     LaunchedEffect(openTesbihatNonce) {
         if (openTesbihatNonce > 0) {
@@ -205,8 +236,26 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(openQuranAudioNonce) {
+        if (openQuranAudioNonce > 0) {
+            pushOverlay(OverlayRoute.QURAN_AUDIO)
+        }
+    }
+
+    LaunchedEffect(openWeeklySummaryNonce) {
+        if (openWeeklySummaryNonce > 0) {
+            pushOverlay(OverlayRoute.WEEKLY_SUMMARY)
+        }
+    }
+
+    LaunchedEffect(context, restoreRevision) {
+        com.example.data.local.BadgeManager.syncAndEvaluate(context)
+    }
+    val badgeSnapshot by com.example.data.local.BadgeManager.snapshot.collectAsState()
+
     var isBottomBarVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(selectedTab) {
+    val discoverListState = rememberLazyListState()
+    LaunchedEffect(selectedTab, overlayStack.isEmpty) {
         isBottomBarVisible = true
     }
 
@@ -439,98 +488,87 @@ fun MainScreen(
             }
             FeatureTourTargetScreen.RELIGIOUS_DAYS -> {
                 closeAllOverlays()
-                showReligiousDaysScreen = true
+                pushOverlay(OverlayRoute.RELIGIOUS_DAYS)
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
             FeatureTourTargetScreen.IMSAKIYE -> {
                 closeAllOverlays()
-                showImsakiyeScreen = true
+                pushOverlay(OverlayRoute.IMSAKIYE)
             }
             FeatureTourTargetScreen.KAZA_NAMAZI -> {
                 closeAllOverlays()
-                showKazaScreen = true
+                pushOverlay(OverlayRoute.KAZA)
             }
             FeatureTourTargetScreen.ESMAUL_HUSNA -> {
                 closeAllOverlays()
                 esmaInitialSelectedNumber = null
-                showEsmaulHusnaScreen = true
+                pushOverlay(OverlayRoute.ESMAUL_HUSNA)
             }
             FeatureTourTargetScreen.PRAYER_STATS -> {
                 closeAllOverlays()
-                showPrayerStatsScreen = true
+                pushOverlay(OverlayRoute.PRAYER_STATS)
             }
             FeatureTourTargetScreen.WIDGET_GUIDE -> {
                 showWidgetGuideDialog = true
             }
             FeatureTourTargetScreen.SETTINGS -> {
                 closeAllOverlays()
+                pushOverlay(OverlayRoute.SETTINGS)
+                activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
+                activeCoachMarkIndex = 0
+            }
+            FeatureTourTargetScreen.DISCOVER -> {
+                closeAllOverlays()
                 selectedTab = 4
                 isBottomBarVisible = true
                 activeCoachMarkQueue = listOf(entry.toCoachMarkStep())
                 activeCoachMarkIndex = 0
             }
+            FeatureTourTargetScreen.QURAN_AUDIO -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.QURAN_AUDIO)
+            }
+            FeatureTourTargetScreen.QURAN_MEAL -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.QURAN_MEAL)
+            }
+            FeatureTourTargetScreen.HATIM_PLAN -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.HATIM_PLAN)
+            }
+            FeatureTourTargetScreen.QURAN_DUAS -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.QURAN_DUAS)
+            }
+            FeatureTourTargetScreen.DAY_TIMELINE -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.DAY_TIMELINE)
+            }
+            FeatureTourTargetScreen.EXTRA_CITIES -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.EXTRA_CITIES)
+            }
+            FeatureTourTargetScreen.BADGES -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.BADGES)
+            }
+            FeatureTourTargetScreen.WEEKLY_SUMMARY -> {
+                closeAllOverlays()
+                pushOverlay(OverlayRoute.WEEKLY_SUMMARY)
+            }
         }
     }
 
-    // Predictive Back for secondary screens / non-home tabs
+    // Predictive Back for overlay stack / non-home tabs
     var backSwipeProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = showKazaScreen) { progress ->
+    PredictiveBackHandler(enabled = hasAnyOverlayOpen) { progress ->
         try {
             progress.collect { backEvent ->
                 backSwipeProgress = backEvent.progress
             }
             backSwipeProgress = 0f
-            showKazaScreen = false
-        } catch (_: CancellationException) {
-            backSwipeProgress = 0f
-        }
-    }
-
-    PredictiveBackHandler(enabled = showEsmaulHusnaScreen && !showKazaScreen) { progress ->
-        try {
-            progress.collect { backEvent ->
-                backSwipeProgress = backEvent.progress
-            }
-            backSwipeProgress = 0f
-            showEsmaulHusnaScreen = false
-            esmaInitialSelectedNumber = null
-        } catch (_: CancellationException) {
-            backSwipeProgress = 0f
-        }
-    }
-
-    PredictiveBackHandler(enabled = showPrayerStatsScreen && !showKazaScreen && !showEsmaulHusnaScreen) { progress ->
-        try {
-            progress.collect { backEvent ->
-                backSwipeProgress = backEvent.progress
-            }
-            backSwipeProgress = 0f
-            showPrayerStatsScreen = false
-        } catch (_: CancellationException) {
-            backSwipeProgress = 0f
-        }
-    }
-
-    PredictiveBackHandler(enabled = showImsakiyeScreen && !showKazaScreen && !showEsmaulHusnaScreen && !showPrayerStatsScreen) { progress ->
-        try {
-            progress.collect { backEvent ->
-                backSwipeProgress = backEvent.progress
-            }
-            backSwipeProgress = 0f
-            showImsakiyeScreen = false
-        } catch (_: CancellationException) {
-            backSwipeProgress = 0f
-        }
-    }
-
-    PredictiveBackHandler(enabled = showReligiousDaysScreen && !showImsakiyeScreen && !showKazaScreen && !showEsmaulHusnaScreen && !showPrayerStatsScreen) { progress ->
-        try {
-            progress.collect { backEvent ->
-                backSwipeProgress = backEvent.progress
-            }
-            backSwipeProgress = 0f
-            showReligiousDaysScreen = false
+            popOverlay()
         } catch (_: CancellationException) {
             backSwipeProgress = 0f
         }
@@ -554,7 +592,7 @@ fun MainScreen(
             NavTabItem("Kıble", "Kıble pusulası sekmesi", Icons.Filled.Explore, Icons.Outlined.Explore, "nav_tab_kible"),
             NavTabItem("Zikir", "Zikirmatik sekmesi", Icons.Filled.TouchApp, Icons.Outlined.TouchApp, "nav_tab_zikir"),
             NavTabItem("Cami", "Cami modu sekmesi", Icons.Filled.Mosque, Icons.Outlined.Mosque, "nav_tab_cami"),
-            NavTabItem("Ayarlar", "Ayarlar sekmesi", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_tab_ayarlar")
+            NavTabItem("Keşfet", "Keşfet sekmesi", Icons.Filled.GridView, Icons.Outlined.GridView, "nav_tab_kesfet")
         )
     }
 
@@ -562,16 +600,9 @@ fun MainScreen(
     IslamicPatternBackground {
         SharedTransitionLayout {
             AnimatedContent(
-                targetState = when {
-                    showKazaScreen -> "KAZA"
-                    showEsmaulHusnaScreen -> "ESMAUL_HUSNA"
-                    showPrayerStatsScreen -> "PRAYER_STATS"
-                    showImsakiyeScreen -> "IMSAKIYE"
-                    showReligiousDaysScreen -> "RELIGIOUS_DAYS"
-                    else -> "MAIN"
-                },
+                targetState = overlayStack.current,
                 transitionSpec = {
-                    if (targetState != "MAIN") {
+                    if (targetState != null) {
                         (scaleIn(
                             initialScale = if (reducedMotion) 1f else 0.92f,
                             animationSpec = ExpressiveMotion.defaultSpring(reducedMotion)
@@ -585,9 +616,9 @@ fun MainScreen(
                             ) + fadeOut(ExpressiveMotion.snappySpring(reducedMotion)))
                     }
                 },
-                label = "religious_days_screen_transition"
-            ) { screenKey ->
-                if (screenKey == "KAZA") {
+                label = "main_overlay_stack_transition"
+            ) { currentOverlay ->
+                if (currentOverlay != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -598,90 +629,175 @@ fun MainScreen(
                                 translationX = backSwipeProgress * 64f
                             }
                     ) {
-                        KazaNamaziScreen(
-                            onNavigateBack = { showKazaScreen = false }
-                        )
-                    }
-                } else if (screenKey == "ESMAUL_HUSNA") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scale = 1f - (backSwipeProgress * 0.08f)
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = backSwipeProgress * 64f
-                            }
-                    ) {
-                        EsmaulHusnaScreen(
-                            initialSelectedNumber = esmaInitialSelectedNumber,
-                            onNavigateBack = {
-                                showEsmaulHusnaScreen = false
-                                esmaInitialSelectedNumber = null
-                            },
-                            onStartDhikr = { item, target ->
-                                zikirmatikViewModel.addCustomDhikr(
-                                    title = item.turkish,
-                                    target = target,
-                                    arabicText = item.arabic,
-                                    meaning = item.meaning
-                                )
-                                closeAllOverlays()
-                                selectedTab = 2
-                                zikirMode = ZikirMode.ZIKIRMATIK
-                                isBottomBarVisible = true
-                            }
-                        )
-                    }
-                } else if (screenKey == "PRAYER_STATS") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scale = 1f - (backSwipeProgress * 0.08f)
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = backSwipeProgress * 64f
-                            }
-                    ) {
-                        PrayerStatsScreen(
-                            onNavigateBack = { showPrayerStatsScreen = false }
-                        )
-                    }
-                } else if (screenKey == "IMSAKIYE") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scale = 1f - (backSwipeProgress * 0.08f)
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = backSwipeProgress * 64f
-                            }
-                    ) {
-                        ImsakiyeScreen(
-                            cityLabel = todayPrayer?.city?.ifBlank { null } ?: alarmSettings.selectedCity.ifBlank { "İstanbul" },
-                            districtLabel = todayPrayer?.district?.ifBlank { null } ?: alarmSettings.selectedDistrict.ifBlank { "İstanbul" },
-                            diyanetId = alarmSettings.selectedDiyanetId,
-                            onNavigateBack = { showImsakiyeScreen = false }
-                        )
-                    }
-                } else if (screenKey == "RELIGIOUS_DAYS") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scale = 1f - (backSwipeProgress * 0.08f)
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = backSwipeProgress * 64f
-                            }
-                    ) {
-                        ReligiousDaysScreen(
-                            onNavigateBack = { showReligiousDaysScreen = false },
-                            remindersEnabledOverride = religiousDayRemindersEnabled,
-                            onRemindersChanged = { religiousDayRemindersEnabled = it }
-                        )
+                        when (currentOverlay) {
+                            OverlayRoute.KAZA -> KazaNamaziScreen(
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.ESMAUL_HUSNA -> EsmaulHusnaScreen(
+                                initialSelectedNumber = esmaInitialSelectedNumber,
+                                onNavigateBack = { popOverlay() },
+                                onStartDhikr = { item, target ->
+                                    zikirmatikViewModel.addCustomDhikr(
+                                        title = item.turkish,
+                                        target = target,
+                                        arabicText = item.arabic,
+                                        meaning = item.meaning
+                                    )
+                                    closeAllOverlays()
+                                    selectedTab = 2
+                                    zikirMode = ZikirMode.ZIKIRMATIK
+                                    isBottomBarVisible = true
+                                }
+                            )
+
+                            OverlayRoute.PRAYER_STATS -> PrayerStatsScreen(
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.IMSAKIYE -> ImsakiyeScreen(
+                                cityLabel = todayPrayer?.city?.ifBlank { null } ?: alarmSettings.selectedCity.ifBlank { "İstanbul" },
+                                districtLabel = todayPrayer?.district?.ifBlank { null } ?: alarmSettings.selectedDistrict.ifBlank { "İstanbul" },
+                                diyanetId = alarmSettings.selectedDiyanetId,
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.RELIGIOUS_DAYS -> ReligiousDaysScreen(
+                                onNavigateBack = { popOverlay() },
+                                remindersEnabledOverride = religiousDayRemindersEnabled,
+                                onRemindersChanged = { religiousDayRemindersEnabled = it }
+                            )
+
+                            OverlayRoute.QURAN_AUDIO -> QuranAudioScreen(
+                                onNavigateBack = { popOverlay() },
+                                initialSurah = audioInitialSurah,
+                                initialAyah = audioInitialAyah
+                            )
+
+                            OverlayRoute.QURAN_MEAL -> QuranMealScreen(
+                                onNavigateBack = { popOverlay() },
+                                onListenFromAyah = { surah, ayah ->
+                                    audioInitialSurah = surah
+                                    audioInitialAyah = ayah
+                                    pushOverlay(OverlayRoute.QURAN_AUDIO)
+                                }
+                            )
+
+                            OverlayRoute.HATIM_PLAN -> HatimPlanScreen(
+                                onNavigateBack = { popOverlay() },
+                                onOpenQuranAtLastPage = {
+                                    val lastPage = QuranPdfPageMapper.normalizeSavedPage(
+                                        context.getSharedPreferences(QuranReadingTracker.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                                            .getInt("last_read_page", 0)
+                                    )
+                                    context.startActivity(
+                                        Intent(context, KuranActivity::class.java)
+                                            .putExtra("EXTRA_START_PAGE", lastPage)
+                                    )
+                                }
+                            )
+
+                            OverlayRoute.QURAN_DUAS -> QuranDuasScreen(
+                                onNavigateBack = { popOverlay() },
+                                onOpenMealScreen = { pushOverlay(OverlayRoute.QURAN_MEAL) },
+                                onListenDua = { surah, ayah ->
+                                    audioInitialSurah = surah
+                                    audioInitialAyah = ayah
+                                    pushOverlay(OverlayRoute.QURAN_AUDIO)
+                                }
+                            )
+
+                            OverlayRoute.DAY_TIMELINE -> DayTimelineScreen(
+                                today = todayPrayer,
+                                upcomingDays = upcomingDays,
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.EXTRA_CITIES -> ExtraCitiesScreen(
+                                onNavigateBack = { popOverlay() },
+                                onPromoteToMainCity = { cityName, districtName, diyanetId ->
+                                    viewModel.selectDiyanetDistrict(
+                                        com.example.data.remote.DiyanetSehir(sehirAdi = cityName, sehirID = ""),
+                                        com.example.data.remote.DiyanetIlce(ilceAdi = districtName, ilceID = diyanetId)
+                                    )
+                                }
+                            )
+
+                            OverlayRoute.BADGES -> BadgesScreen(
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.WEEKLY_SUMMARY -> WeeklySummaryScreen(
+                                onNavigateBack = { popOverlay() }
+                            )
+
+                            OverlayRoute.SETTINGS -> SettingsScreen(
+                                alarmSettings = alarmSettings,
+                                isIgnoringBattery = isIgnoringBattery,
+                                onOpenDistrictPicker = { viewModel.openDistrictPicker() },
+                                onOpenNotificationPanel = { showAllPrayersPanel = true },
+                                onOpenSoundPicker = {
+                                    soundPickerPrayerName = null
+                                    showSoundPicker = true
+                                },
+                                onOpenSunriseAlarmPicker = {
+                                    wheelPickerTarget = WheelPickerTarget.SunriseAlarm(alarmSettings.aggressiveFajrMinutesBeforeSunrise)
+                                },
+                                onOpenMosqueMode = {
+                                    closeAllOverlays()
+                                    selectedTab = 3
+                                },
+                                onOpenReligiousDays = { pushOverlay(OverlayRoute.RELIGIOUS_DAYS) },
+                                onOpenKuran = {
+                                    context.startActivity(Intent(context, KuranActivity::class.java))
+                                },
+                                onToggleAggressiveFajrAlarm = { viewModel.toggleAggressiveFajrAlarm() },
+                                onToggleForeground = { viewModel.toggleForegroundService() },
+                                onRequestBattery = { viewModel.requestIgnoreBatteryOptimization(context) },
+                                onTestAlarm = { viewModel.testAggressiveAlarm(context) },
+                                onTestNotification = { viewModel.testStandardNotification(context) },
+                                religiousDayRemindersEnabled = religiousDayRemindersEnabled,
+                                onToggleReligiousDayReminders = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        religiousDayRemindersEnabled = enabled
+                                        ReligiousDayReminderManager.setEnabled(context, enabled)
+                                    }
+                                },
+                                onUpdateFound = { info -> UpdateInstaller.showAvailableDialog(info) },
+                                onReplayOnboarding = {
+                                    activeCoachMarkQueue = emptyList()
+                                    activeCoachMarkIndex = 0
+                                    homeTipsScheduled = false
+                                    forceShowOnboarding = true
+                                    selectedTab = 0
+                                    closeAllOverlays()
+                                    scope.launch {
+                                        onboardingStore.resetCoachMarks()
+                                    }
+                                },
+                                onOpenWhatsNew = {
+                                    whatsNewSubtitle = "Tüm özellikler ve güncellemeler"
+                                    whatsNewFromUpgrade = false
+                                    whatsNewEntries = FeatureTourCatalog.allEntriesNewestFirst()
+                                },
+                                onOpenImsakiye = { pushOverlay(OverlayRoute.IMSAKIYE) },
+                                onOpenKaza = { pushOverlay(OverlayRoute.KAZA) },
+                                onOpenPrayerStats = { pushOverlay(OverlayRoute.PRAYER_STATS) },
+                                onOpenEsmaulHusna = {
+                                    esmaInitialSelectedNumber = null
+                                    pushOverlay(OverlayRoute.ESMAUL_HUSNA)
+                                },
+                                activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey,
+                                onNavigateBack = { popOverlay() }
+                            )
+                        }
                     }
                 } else {
                     Scaffold(
@@ -764,17 +880,24 @@ fun MainScreen(
                                         showAllPrayersPanel = true
                                     },
                                     onOpenImsakiye = {
-                                        showImsakiyeScreen = true
+                                        pushOverlay(OverlayRoute.IMSAKIYE)
                                     },
                                     onOpenKaza = {
-                                        showKazaScreen = true
+                                        pushOverlay(OverlayRoute.KAZA)
                                     },
                                     onOpenPrayerStats = {
-                                        showPrayerStatsScreen = true
+                                        pushOverlay(OverlayRoute.PRAYER_STATS)
                                     },
                                     onOpenEsmaulHusna = { initialNumber ->
                                         esmaInitialSelectedNumber = initialNumber
-                                        showEsmaulHusnaScreen = true
+                                        pushOverlay(OverlayRoute.ESMAUL_HUSNA)
+                                    },
+                                    onOpenDayTimeline = {
+                                        pushOverlay(OverlayRoute.DAY_TIMELINE)
+                                    },
+                                    upcomingDays = upcomingDays,
+                                    onOpenSettings = {
+                                        pushOverlay(OverlayRoute.SETTINGS)
                                     },
                                     activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
                                 )
@@ -794,96 +917,96 @@ fun MainScreen(
                                     onNavigateBack = { selectedTab = 0 }
                                 )
 
-                                4 -> SettingsScreen(
-                                    alarmSettings = alarmSettings,
-                                    isIgnoringBattery = isIgnoringBattery,
-                                    onOpenDistrictPicker = { viewModel.openDistrictPicker() },
-                                    onOpenNotificationPanel = { showAllPrayersPanel = true },
-                                    onOpenSoundPicker = {
-                                        soundPickerPrayerName = null
-                                        showSoundPicker = true
+                                4 -> DiscoverScreen(
+                                    listState = discoverListState,
+                                    bottomContentPadding = if (audioState.hasActiveSession) {
+                                        AppDimens.FloatingBottomBarSpace + 72.dp
+                                    } else {
+                                        AppDimens.FloatingBottomBarSpace
                                     },
-                                    onOpenSunriseAlarmPicker = {
-                                        wheelPickerTarget = WheelPickerTarget.SunriseAlarm(alarmSettings.aggressiveFajrMinutesBeforeSunrise)
+                                    onOpenSettings = { pushOverlay(OverlayRoute.SETTINGS) },
+                                    onContinueQuran = { page ->
+                                        context.startActivity(
+                                            Intent(context, KuranActivity::class.java)
+                                                .putExtra("EXTRA_START_PAGE", page)
+                                        )
                                     },
-                                    onOpenMosqueMode = { selectedTab = 3 },
-                                    onOpenReligiousDays = { showReligiousDaysScreen = true },
-                                    onOpenKuran = {
-                                        context.startActivity(Intent(context, KuranActivity::class.java))
-                                    },
-                                    onToggleAggressiveFajrAlarm = { viewModel.toggleAggressiveFajrAlarm() },
-                                    onToggleForeground = { viewModel.toggleForegroundService() },
-                                    onRequestBattery = { viewModel.requestIgnoreBatteryOptimization(context) },
-                                    onTestAlarm = { viewModel.testAggressiveAlarm(context) },
-                                    onTestNotification = { viewModel.testStandardNotification(context) },
-                                    religiousDayRemindersEnabled = religiousDayRemindersEnabled,
-                                    onToggleReligiousDayReminders = { enabled ->
-                                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            ContextCompat.checkSelfPermission(
-                                                context,
-                                                Manifest.permission.POST_NOTIFICATIONS
-                                            ) != PackageManager.PERMISSION_GRANTED
-                                        ) {
-                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } else {
-                                            religiousDayRemindersEnabled = enabled
-                                            ReligiousDayReminderManager.setEnabled(context, enabled)
+                                    onContinueHatim = { pushOverlay(OverlayRoute.HATIM_PLAN) },
+                                    onItemClick = { target ->
+                                        when (target) {
+                                            DiscoverTarget.QURAN_READER -> context.startActivity(
+                                                Intent(context, KuranActivity::class.java)
+                                            )
+                                            DiscoverTarget.QURAN_AUDIO -> pushOverlay(OverlayRoute.QURAN_AUDIO)
+                                            DiscoverTarget.QURAN_MEAL -> pushOverlay(OverlayRoute.QURAN_MEAL)
+                                            DiscoverTarget.HATIM_PLAN -> pushOverlay(OverlayRoute.HATIM_PLAN)
+                                            DiscoverTarget.QURAN_DUAS -> pushOverlay(OverlayRoute.QURAN_DUAS)
+                                            DiscoverTarget.DAY_TIMELINE -> pushOverlay(OverlayRoute.DAY_TIMELINE)
+                                            DiscoverTarget.EXTRA_CITIES -> pushOverlay(OverlayRoute.EXTRA_CITIES)
+                                            DiscoverTarget.PRAYER_STATS -> pushOverlay(OverlayRoute.PRAYER_STATS)
+                                            DiscoverTarget.KAZA_NAMAZI -> pushOverlay(OverlayRoute.KAZA)
+                                            DiscoverTarget.TESBIHAT -> {
+                                                selectedTab = 2
+                                                zikirMode = ZikirMode.TESBIHAT
+                                            }
+                                            DiscoverTarget.QIBLA -> selectedTab = 1
+                                            DiscoverTarget.RELIGIOUS_DAYS -> pushOverlay(OverlayRoute.RELIGIOUS_DAYS)
+                                            DiscoverTarget.IMSAKIYE -> pushOverlay(OverlayRoute.IMSAKIYE)
+                                            DiscoverTarget.ESMAUL_HUSNA -> {
+                                                esmaInitialSelectedNumber = null
+                                                pushOverlay(OverlayRoute.ESMAUL_HUSNA)
+                                            }
+                                            DiscoverTarget.ZIKIRMATIK -> {
+                                                selectedTab = 2
+                                                zikirMode = ZikirMode.ZIKIRMATIK
+                                            }
+                                            DiscoverTarget.WIDGET_GUIDE -> showWidgetGuideDialog = true
+                                            DiscoverTarget.BADGES -> pushOverlay(OverlayRoute.BADGES)
+                                            DiscoverTarget.WEEKLY_SUMMARY -> pushOverlay(OverlayRoute.WEEKLY_SUMMARY)
                                         }
-                                    },
-                                    onUpdateFound = { info -> UpdateInstaller.showAvailableDialog(info) },
-                                    onReplayOnboarding = {
-                                        activeCoachMarkQueue = emptyList()
-                                        activeCoachMarkIndex = 0
-                                        homeTipsScheduled = false
-                                        forceShowOnboarding = true
-                                        selectedTab = 0
-                                        closeAllOverlays()
-                                        scope.launch {
-                                            onboardingStore.resetCoachMarks()
-                                        }
-                                    },
-                                    onOpenWhatsNew = {
-                                        whatsNewSubtitle = "Tüm özellikler ve güncellemeler"
-                                        whatsNewFromUpgrade = false
-                                        whatsNewEntries = FeatureTourCatalog.allEntriesNewestFirst()
-                                    },
-                                    onOpenImsakiye = {
-                                        showImsakiyeScreen = true
-                                    },
-                                    onOpenKaza = {
-                                        showKazaScreen = true
-                                    },
-                                    onOpenPrayerStats = {
-                                        showPrayerStatsScreen = true
-                                    },
-                                    onOpenEsmaulHusna = {
-                                        esmaInitialSelectedNumber = null
-                                        showEsmaulHusnaScreen = true
-                                    },
-                                    activeCoachMarkTargetKey = currentCoachMarkStep?.targetKey
+                                    }
                                 )
                             }
                         }
                     }
 
-                    // Floating Detached Liquid Glass Bottom Navigation Bar
-                    AnimatedVisibility(
-                        visible = isBottomBarVisible,
-                        enter = slideInVertically(ExpressiveMotion.defaultSpring(reducedMotion)) { it } +
-                            fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)),
-                        exit = slideOutVertically(ExpressiveMotion.snappySpring(reducedMotion)) { it } +
-                            fadeOut(ExpressiveMotion.snappySpring(reducedMotion)),
+                    // Bottom Mini Player + Floating Detached Liquid Glass Bottom Navigation Bar
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .widthIn(max = 540.dp)
+                            .widthIn(max = 540.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FloatingGlassNavBar(
-                            items = navItems,
-                            selectedIndex = selectedTab,
-                            onSelectTab = { index -> selectedTab = index }
-                        )
+                        AnimatedVisibility(
+                            visible = audioState.hasActiveSession,
+                            enter = slideInVertically(ExpressiveMotion.defaultSpring(reducedMotion)) { it } +
+                                fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)),
+                            exit = slideOutVertically(ExpressiveMotion.snappySpring(reducedMotion)) { it } +
+                                fadeOut(ExpressiveMotion.snappySpring(reducedMotion))
+                        ) {
+                            QuranMiniPlayerBar(
+                                state = audioState,
+                                onOpenFullPlayer = { pushOverlay(OverlayRoute.QURAN_AUDIO) },
+                                onTogglePlayPause = { QuranAudioController.togglePlayPause(context) },
+                                onClose = { QuranAudioController.stopSession(context) }
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = isBottomBarVisible,
+                            enter = slideInVertically(ExpressiveMotion.defaultSpring(reducedMotion)) { it } +
+                                fadeIn(ExpressiveMotion.defaultSpring(reducedMotion)),
+                            exit = slideOutVertically(ExpressiveMotion.snappySpring(reducedMotion)) { it } +
+                                fadeOut(ExpressiveMotion.snappySpring(reducedMotion))
+                        ) {
+                            FloatingGlassNavBar(
+                                items = navItems,
+                                selectedIndex = selectedTab,
+                                onSelectTab = { index -> selectedTab = index }
+                            )
+                        }
                     }
                 }
                     }
@@ -933,7 +1056,7 @@ fun MainScreen(
             onDismiss = { showReligiousDaysSheet = false },
             onOpenFullScreen = {
                 showReligiousDaysSheet = false
-                showReligiousDaysScreen = true
+                pushOverlay(OverlayRoute.RELIGIOUS_DAYS)
             },
             remindersEnabledOverride = religiousDayRemindersEnabled,
             onRemindersChanged = { religiousDayRemindersEnabled = it }
@@ -1076,6 +1199,55 @@ fun MainScreen(
                 activeCoachMarkIndex = 0
             },
             onDismiss = { showWidgetGuideDialog = false }
+        )
+    }
+
+    if (badgeSnapshot.pendingCelebrations.isNotEmpty() &&
+        !showOnboardingOverlay &&
+        !showWhatsNewSheet &&
+        currentCoachMarkStep == null &&
+        !showWidgetGuideDialog &&
+        overlayStack.isEmpty
+    ) {
+        val pendingBadges = badgeSnapshot.pendingCelebrations
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                com.example.data.local.BadgeManager.markCelebrationSeen(context)
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.EmojiEvents,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(com.example.data.local.BadgeLogic.formatBatchCelebrationTitle(pendingBadges))
+            },
+            text = {
+                Text(com.example.data.local.BadgeLogic.formatBatchCelebrationMessage(pendingBadges))
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        com.example.data.local.BadgeManager.markCelebrationSeen(context)
+                        pushOverlay(OverlayRoute.BADGES)
+                    },
+                    modifier = Modifier.testTag("badge_celebration_open_button")
+                ) {
+                    Text("Rozetleri gör")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        com.example.data.local.BadgeManager.markCelebrationSeen(context)
+                    },
+                    modifier = Modifier.testTag("badge_celebration_dismiss_button")
+                ) {
+                    Text("Tamam")
+                }
+            }
         )
     }
 

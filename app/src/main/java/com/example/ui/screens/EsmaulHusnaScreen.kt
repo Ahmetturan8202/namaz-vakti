@@ -87,6 +87,7 @@ fun EsmaulHusnaScreen(
     onStartDhikr: (EsmaulHusnaItem, Int) -> Unit,
     initialSelectedNumber: Int? = null
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val view = LocalView.current
     var query by remember { mutableStateOf("") }
     var isGridView by remember { mutableStateOf(true) }
@@ -95,6 +96,12 @@ fun EsmaulHusnaScreen(
     LaunchedEffect(initialSelectedNumber) {
         if (initialSelectedNumber != null) {
             selectedItem = EsmaulHusnaCatalog.allNames.firstOrNull { it.number == initialSelectedNumber }
+        }
+    }
+
+    LaunchedEffect(selectedItem?.number) {
+        selectedItem?.let { item ->
+            com.example.data.local.EsmaulHusnaPreferences.recordViewed(context, item.number)
         }
     }
 
@@ -121,11 +128,16 @@ fun EsmaulHusnaScreen(
             .navigationBarsPadding()
             .testTag("esmaul_husna_screen")
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+        Column(
+            modifier = Modifier
                 .widthIn(max = 600.dp)
+                .fillMaxSize()
                 .padding(horizontal = AppDimens.ScreenHorizontal),
             verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceSM)
         ) {
@@ -344,6 +356,7 @@ fun EsmaulHusnaScreen(
                     }
                 }
             }
+        }
         }
     }
 

@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -13,7 +14,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DashboardCustomize
@@ -155,78 +160,110 @@ fun HomeTopHeader(
     cityText: String,
     districtText: String,
     dateLine: String,
+    greetingText: String = "",
     isLoading: Boolean,
     onOpenDistrictPicker: () -> Unit,
     onRefreshLocation: () -> Unit,
     onOpenKuran: () -> Unit,
     onOpenReligiousDays: () -> Unit,
     onOpenAllPrayersPanel: () -> Unit,
-    onOpenCardsEditor: () -> Unit = {}
+    onOpenCardsEditor: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val view = LocalView.current
+    val reducedMotion = LocalReducedMotion.current
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_header_bar"),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = AppDimens.MinTouchTarget)
-                .clip(RoundedCornerShape(AppDimens.ChipRadius))
-                .clickable(
-                    role = Role.Button,
-                    onClick = {
-                        view.performExpressiveTick()
-                        onOpenDistrictPicker()
-                    }
-                )
-                .padding(vertical = AppDimens.SpaceXXS, horizontal = AppDimens.SpaceXXS)
-                .testTag("location_picker_trigger"),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXXS)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = if (districtText.equals(cityText, ignoreCase = true)) {
-                        cityText
+        if (greetingText.isNotBlank()) {
+            AnimatedContent(
+                targetState = greetingText,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                     } else {
-                        "$cityText, $districtText"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                        fadeIn(tween(260)) togetherWith fadeOut(tween(180))
+                    }
+                },
+                label = "home_greeting"
+            ) { greeting ->
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Konum değiştir",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .padding(horizontal = AppDimens.SpaceXXS)
+                        .testTag("home_greeting_text")
                 )
             }
-
-            Text(
-                text = dateLine,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 24.dp)
-            )
         }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_header_bar"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = AppDimens.MinTouchTarget)
+                    .clip(RoundedCornerShape(AppDimens.ChipRadius))
+                    .clickable(
+                        role = Role.Button,
+                        onClick = {
+                            view.performExpressiveTick()
+                            onOpenDistrictPicker()
+                        }
+                    )
+                    .padding(vertical = AppDimens.SpaceXXS, horizontal = AppDimens.SpaceXXS)
+                    .testTag("location_picker_trigger"),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXXS)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = if (districtText.equals(cityText, ignoreCase = true)) {
+                            cityText
+                        } else {
+                            "$cityText, $districtText"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Konum değiştir",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Text(
+                    text = dateLine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 24.dp)
+                )
+            }
 
         IconButton(
             onClick = {
@@ -248,6 +285,20 @@ fun HomeTopHeader(
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
+        }
+
+        IconButton(
+            onClick = {
+                view.performExpressiveTick()
+                onOpenSettings()
+            },
+            modifier = Modifier.testTag("home_settings_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = "Ayarları aç",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
         }
 
         Box {
@@ -332,6 +383,7 @@ fun HomeTopHeader(
                     modifier = Modifier.testTag("menu_open_notification_panel")
                 )
             }
+        }
         }
     }
 }
@@ -612,6 +664,8 @@ fun HomeCardsFeed(
     onOpenKaza: () -> Unit = {},
     onOpenPrayerStats: () -> Unit = {},
     onOpenEsmaulHusna: (Int?) -> Unit = {},
+    onOpenDayTimeline: () -> Unit = {},
+    upcomingDays: List<PrayerDayEntity> = emptyList(),
     selectedCity: String = ""
 ) {
     val visibleCards = remember(cardsConfig) { cardsConfig.visibleOrderedCards() }
@@ -674,6 +728,8 @@ fun HomeCardsFeed(
                         onOpenKaza = onOpenKaza,
                         onOpenPrayerStats = onOpenPrayerStats,
                         onOpenEsmaulHusna = onOpenEsmaulHusna,
+                        onOpenDayTimeline = onOpenDayTimeline,
+                        upcomingDays = upcomingDays,
                         selectedCity = selectedCity,
                         modifier = Modifier
                             .weight(1f)
@@ -698,6 +754,8 @@ fun HomeCardsFeed(
                         onOpenKaza = onOpenKaza,
                         onOpenPrayerStats = onOpenPrayerStats,
                         onOpenEsmaulHusna = onOpenEsmaulHusna,
+                        onOpenDayTimeline = onOpenDayTimeline,
+                        upcomingDays = upcomingDays,
                         selectedCity = selectedCity,
                         modifier = Modifier
                             .weight(1f)
@@ -725,6 +783,8 @@ fun HomeCardsFeed(
                     onOpenKaza = onOpenKaza,
                     onOpenPrayerStats = onOpenPrayerStats,
                     onOpenEsmaulHusna = onOpenEsmaulHusna,
+                    onOpenDayTimeline = onOpenDayTimeline,
+                    upcomingDays = upcomingDays,
                     selectedCity = selectedCity,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -754,6 +814,8 @@ private fun RenderHomeCard(
     onOpenKaza: () -> Unit,
     onOpenPrayerStats: () -> Unit,
     onOpenEsmaulHusna: (Int?) -> Unit,
+    onOpenDayTimeline: () -> Unit,
+    upcomingDays: List<PrayerDayEntity>,
     selectedCity: String,
     modifier: Modifier = Modifier
 ) {
@@ -767,6 +829,16 @@ private fun RenderHomeCard(
             today = today,
             cityName = selectedCity,
             modifier = modifier.coachMarkTarget(FeatureTourCatalog.ANCHOR_HERO_COUNTDOWN_CARD)
+        )
+
+        HomeCardId.TODAY_SUMMARY -> TodaySummaryBentoCard(
+            quranDailyProgress = quranDailyProgress,
+            lastReadPage = lastReadPage,
+            zikirmatikViewModel = zikirmatikViewModel,
+            onOpenPrayerStats = onOpenPrayerStats,
+            onOpenKuranAtPage = onOpenKuranAtPage,
+            onOpenZikirTab = onOpenZikirTab,
+            modifier = modifier
         )
 
         HomeCardId.PRAYER_TRACKING -> PrayerTrackingBentoTile(
@@ -809,6 +881,13 @@ private fun RenderHomeCard(
 
         HomeCardId.ESMAUL_HUSNA -> EsmaulHusnaBentoTile(
             onOpenEsmaulHusna = onOpenEsmaulHusna,
+            modifier = modifier
+        )
+
+        HomeCardId.DAY_TIMELINE -> DayTimelineHomeCard(
+            today = today,
+            upcomingDays = upcomingDays,
+            onOpenTimeline = onOpenDayTimeline,
             modifier = modifier
         )
 

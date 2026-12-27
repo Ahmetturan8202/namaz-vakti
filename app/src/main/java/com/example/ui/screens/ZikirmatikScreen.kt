@@ -236,8 +236,8 @@ fun ZikirmatikScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .widthIn(max = 600.dp)
+                .fillMaxSize()
                 .padding(horizontal = AppDimens.ScreenHorizontal)
                 .padding(top = AppDimens.SpaceXS, bottom = bottomContentPadding),
             horizontalAlignment = Alignment.CenterHorizontally,

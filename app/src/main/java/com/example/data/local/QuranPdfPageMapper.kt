@@ -181,6 +181,28 @@ object QuranPdfPageMapper {
     }
 
     /**
+     * Verilen (sure, ayet) konumunun uygulamadaki gömülü Diyanet Mushafı PDF'inde
+     * karşılık geldiği kesin mushaf sayfasını (0=Fâtiha, 1..604=basılı sayfa) döner.
+     * 581..604 arası Amme cüzü sayfa farkı da `PAGE_START_CODES` tablosundan birebir hesaplanır.
+     */
+    fun mushafPageForAyah(surahNumber: Int, ayahNumber: Int): Int {
+        val safeSurah = surahNumber.coerceIn(1, 114)
+        val maxAyah = QuranCatalog.surahs.getOrNull(safeSurah - 1)?.versesCount ?: 1
+        val safeAyah = ayahNumber.coerceIn(1, maxAyah)
+        val targetCode = safeSurah * 1000 + safeAyah
+
+        var matchedPage = MIN_MUSHAF_PAGE
+        for (page in MIN_MUSHAF_PAGE..TOTAL_MUSHAF_PAGES) {
+            if (PAGE_START_CODES[page] <= targetCode) {
+                matchedPage = page
+            } else {
+                break
+            }
+        }
+        return matchedPage
+    }
+
+    /**
      * PDF altbilgisinde basılı olan klasik mushaf sayfa numarası etiketini döner.
      */
     fun printedPageLabel(mushafPage: Int): String {

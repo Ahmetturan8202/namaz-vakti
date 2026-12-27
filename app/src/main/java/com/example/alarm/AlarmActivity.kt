@@ -14,13 +14,16 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,10 @@ class AlarmActivity : ComponentActivity() {
 
         val prayerName = intent.getStringExtra("prayer_name") ?: "Sabah Namazı Vakti Çıkıyor"
         val prayerTime = intent.getStringExtra("prayer_time") ?: ""
+        val usedSnoozes = intent.getIntExtra(com.example.receiver.AlarmSnoozeReceiver.EXTRA_USED_SNOOZE_COUNT, 0)
+        val startedAtMs = intent.getLongExtra(AlarmService.EXTRA_ALARM_STARTED_AT_MS, System.currentTimeMillis())
+        val intentSunriseMs = intent.getLongExtra(AlarmService.EXTRA_SUNRISE_MILLIS, 0L)
+        val wakeConfig = WakeTaskPreferences.readConfig(this)
 
         setContent {
             val isAlarmActive by AlarmService.isAlarmActive.collectAsState()
@@ -96,15 +103,59 @@ class AlarmActivity : ComponentActivity() {
                 }
             }
 
+            var resolvedSunriseMs by remember {
+                mutableStateOf(
+                    AlarmService.resolveSunriseMillis(
+                        prayerTime = prayerTime,
+                        intentSunriseMillis = intentSunriseMs,
+                        dbSunriseTime = null,
+                        nowMillis = startedAtMs
+                    )
+                )
+            }
+            LaunchedEffect(prayerTime, intentSunriseMs, startedAtMs) {
+                if (resolvedSunriseMs == null) {
+                    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(startedAtMs))
+                    val dbSunrise = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            com.example.data.local.AppDatabase.getInstance(this@AlarmActivity).prayerDao().getDay(todayStr)?.sunrise
+                        }.getOrNull()
+                    }
+                    resolvedSunriseMs = AlarmService.resolveSunriseMillis(prayerTime, intentSunriseMs, dbSunrise, startedAtMs)
+                }
+            }
+
             MyApplicationTheme {
                 AlarmScreenContent(
                     prayerName = prayerName,
                     prayerTime = prayerTime,
+                    wakeConfig = wakeConfig,
+                    usedSnoozes = usedSnoozes,
+                    startedAtMs = startedAtMs,
+                    sunriseMillis = resolvedSunriseMs,
+                    onSnooze = {
+                        snoozeAlarm(prayerName, prayerTime, usedSnoozes, resolvedSunriseMs)
+                    },
                     onDismiss = {
                         dismissAlarm()
                     }
                 )
             }
+        }
+    }
+
+    private fun snoozeAlarm(prayerName: String, prayerTime: String, usedSnoozes: Int, sunriseMillis: Long?) {
+        runCatching {
+            val snoozeIntent = Intent(this, AlarmService::class.java).apply {
+                action = AlarmService.ACTION_SNOOZE_ALARM
+                putExtra("prayer_name", prayerName)
+                putExtra("prayer_time", prayerTime)
+                putExtra(com.example.receiver.AlarmSnoozeReceiver.EXTRA_USED_SNOOZE_COUNT, usedSnoozes)
+                if (sunriseMillis != null) {
+                    putExtra(AlarmService.EXTRA_SUNRISE_MILLIS, sunriseMillis)
+                }
+            }
+            startService(snoozeIntent)
         }
     }
 
@@ -168,6 +219,11 @@ class AlarmActivity : ComponentActivity() {
 fun AlarmScreenContent(
     prayerName: String,
     prayerTime: String,
+    wakeConfig: WakeTaskConfig = WakeTaskConfig(),
+    usedSnoozes: Int = 0,
+    startedAtMs: Long = System.currentTimeMillis(),
+    sunriseMillis: Long? = null,
+    onSnooze: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -181,16 +237,32 @@ fun AlarmScreenContent(
         label = "pulseScale"
     )
 
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var currentTimeStr by remember {
         mutableStateOf(SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()))
     }
+    var elapsedMs by remember { mutableLongStateOf((System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L)) }
+    var showTaskChallenge by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
-            currentTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            val now = System.currentTimeMillis()
+            nowMs = now
+            currentTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(now))
+            elapsedMs = (now - startedAtMs).coerceAtLeast(0L)
         }
     }
+
+    val hasTask = wakeConfig.taskType != WakeTaskType.NONE
+    val canSnooze = WakeTaskLogic.canSnoozeBeforeSunrise(
+        usedSnoozes = usedSnoozes,
+        maxSnoozes = wakeConfig.maxSnoozes,
+        snoozeMinutes = wakeConfig.snoozeMinutes,
+        nowMillis = nowMs,
+        sunriseMillis = sunriseMillis
+    )
+    val showForceDismiss = WakeTaskLogic.shouldShowForceDismiss(elapsedMs)
 
     val gradient = Brush.verticalGradient(
         colors = listOf(
@@ -207,6 +279,8 @@ fun AlarmScreenContent(
                 .fillMaxSize()
                 .background(gradient)
                 .safeDrawingPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(AppDimens.SpaceXL),
             contentAlignment = Alignment.Center
         ) {
@@ -338,26 +412,73 @@ fun AlarmScreenContent(
 
                 Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
 
-                // Big Pill Stop Button
-                Button(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(AppDimens.PillRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                        .testTag("dismiss_alarm_button")
-                ) {
-                    Text(
-                        text = "ALARMI KAPAT",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.2.sp
-                        )
+                if (showTaskChallenge && hasTask) {
+                    WakeTaskPanel(
+                        config = wakeConfig,
+                        showForceDismiss = showForceDismiss,
+                        onCompleted = onDismiss,
+                        onCancelTask = { showTaskChallenge = false },
+                        onForceDismiss = onDismiss
                     )
+                } else {
+                    // Big Pill Stop Button
+                    Button(
+                        onClick = {
+                            if (hasTask) {
+                                showTaskChallenge = true
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        shape = RoundedCornerShape(AppDimens.PillRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .testTag("dismiss_alarm_button")
+                    ) {
+                        Text(
+                            text = if (hasTask) "GÖREVİ AÇ VE KAPAT" else "ALARMI KAPAT",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.2.sp
+                            )
+                        )
+                    }
+
+                    if (canSnooze) {
+                        OutlinedButton(
+                            onClick = onSnooze,
+                            shape = RoundedCornerShape(AppDimens.PillRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("snooze_alarm_button")
+                        ) {
+                            Text(
+                                text = "Ertele (${wakeConfig.snoozeMinutes} dk) · ${wakeConfig.maxSnoozes - usedSnoozes} hak kaldı",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+
+                    if (hasTask && showForceDismiss) {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .heightIn(min = AppDimens.MinTouchTarget)
+                                .testTag("alarm_force_dismiss_button")
+                        ) {
+                            Text(
+                                text = "Yine de kapat",
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }

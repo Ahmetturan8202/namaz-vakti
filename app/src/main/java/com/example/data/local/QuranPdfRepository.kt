@@ -118,7 +118,8 @@ class QuranPdfRepository(context: Context) : Closeable {
             fileDescriptor = pfd
             pdfRenderer = renderer
             Result.success(renderer.pageCount)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "PDF açılamadı", e)
             Result.failure(e)
         }

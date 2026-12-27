@@ -110,11 +110,16 @@ fun PrayerStatsScreen(
             .navigationBarsPadding()
             .testTag("prayer_stats_screen")
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .widthIn(max = 600.dp),
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(
                 start = AppDimens.ScreenHorizontal,
                 end = AppDimens.ScreenHorizontal,
@@ -463,6 +468,7 @@ fun PrayerStatsScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -88,6 +89,18 @@
 
         <receiver
             android:name=".receiver.SpecialReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receiver.DayTimelineReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receiver.WeeklySummaryReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".receiver.AlarmSnoozeReceiver"
             android:exported="false" />
 
         <receiver
@@ -240,6 +253,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Aggressive morning alarm sound playback" />
+        </service>
+
+        <service
+            android:name=".service.QuranAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
         </service>
 
     </application>

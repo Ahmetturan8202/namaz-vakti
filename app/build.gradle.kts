@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.namazvakti.bafnix"
     minSdk = 24
     targetSdk = 36
-    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0"
+    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 114
+    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.14"
 
     val updateManifestUrl = (System.getenv("UPDATE_MANIFEST_URL") ?: "")
       .replace("\\", "\\\\")
@@ -120,6 +120,10 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.session)
+  implementation(libs.androidx.media3.datasource)
+  implementation(libs.androidx.media3.common)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)

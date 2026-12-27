@@ -90,7 +90,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.HatimLogic
+import com.example.data.local.HatimRepository
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.ui.kuran.MushafPageCurlView
@@ -170,6 +173,16 @@ fun KuranScreen(
     }
     LaunchedEffect(Unit) {
         viewModel.onPageChanged(resolvedStartPage)
+    }
+
+    // Hatim Planı: yalnızca ekran açık ve ön planda (RESUMED) iken bir sayfada 20 sn kalındığında kaydet
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(currentPage, lifecycleOwner) {
+        if (currentPage >= 1) {
+            HatimLogic.awaitActiveResumedRead(lifecycleOwner.lifecycle) {
+                HatimRepository.recordPageRead(context, currentPage)
+            }
+        }
     }
 
     // Tek doğruluk kaynağı viewModel.currentPage'dir.

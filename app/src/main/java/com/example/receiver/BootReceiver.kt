@@ -72,6 +72,28 @@ class BootReceiver : BroadcastReceiver() {
                     }
                     com.example.notification.ReligiousDayReminderManager.rescheduleReminders(context)
                     com.example.alarm.SpecialReminderScheduler.scheduleAll(context)
+                    com.example.notification.HatimReminderScheduler.syncSchedule(context)
+                    com.example.alarm.DayTimelineReminderScheduler.rescheduleAll(context)
+                    com.example.alarm.WeeklySummaryScheduler.syncSchedule(context)
+                    com.example.alarm.WakeTaskPreferences.readPendingSnooze(context)?.let { snooze ->
+                        val nowMs = System.currentTimeMillis()
+                        if (snooze.triggerAtMillis > nowMs) {
+                            val snoozeIntent = Intent(context, com.example.receiver.AlarmSnoozeReceiver::class.java).apply {
+                                putExtra("prayer_name", snooze.prayerName)
+                                putExtra("prayer_time", snooze.prayerTime)
+                                putExtra(com.example.receiver.AlarmSnoozeReceiver.EXTRA_USED_SNOOZE_COUNT, snooze.usedCount)
+                            }
+                            val snoozePi = android.app.PendingIntent.getBroadcast(
+                                context,
+                                com.example.receiver.AlarmSnoozeReceiver.REQUEST_CODE_SNOOZE,
+                                snoozeIntent,
+                                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                            )
+                            com.example.alarm.ReliableAlarm.schedule(context, snooze.triggerAtMillis, snoozePi)
+                        } else {
+                            com.example.alarm.WakeTaskPreferences.clearPendingSnooze(context)
+                        }
+                    }
                     com.example.widget.PrayerWidgetProvider.updateAllWidgets(context)
                     scheduleActiveWidgetTickAlarms(context, anchorDay)
                     PrayerTimesRefreshScheduler.syncPeriodicRefresh(context)

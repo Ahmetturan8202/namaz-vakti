@@ -125,9 +125,17 @@ class BugFixesVerificationTest {
         )
 
         WidgetTickReceiver().onReceive(context, Intent(ComboPrayerWidgetProvider.ACTION_WIDGET_TICK))
-        delay(250L)
 
         val shadowAm = Shadows.shadowOf(alarmManager)
+        // Yavaş makinelerde arka plan işi uzayabilir: alarm kurulana kadar en fazla 5 sn bekle
+        var waitedMs = 0L
+        while (waitedMs < 5_000L && shadowAm.scheduledAlarms.none {
+                Shadows.shadowOf(it.operation).savedIntent.action == ComboPrayerWidgetProvider.ACTION_WIDGET_TICK
+            }
+        ) {
+            delay(100L)
+            waitedMs += 100L
+        }
         assertTrue(
             "WidgetTickReceiver must keep widget tick alarms scheduled",
             shadowAm.scheduledAlarms.any { alarm ->

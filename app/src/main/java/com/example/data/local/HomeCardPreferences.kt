@@ -11,6 +11,7 @@ enum class HomeCardId(
     val isFullWidth: Boolean
 ) {
     NEXT_PRAYER("next_prayer", "Sıradaki Vakit", true),
+    TODAY_SUMMARY("today_summary", "Bugün", true),
     PRAYER_TRACKING("prayer_tracking", "Namaz Takibi", true),
     QURAN("quran", "Kur'an-ı Kerim", false),
     RELIGIOUS_DAYS("religious_days", "Dini Günler", false),
@@ -18,11 +19,13 @@ enum class HomeCardId(
     ZIKIR("zikir", "Zikirmatik", false),
     DAILY_VERSE("daily_verse", "Günün Ayeti", true),
     ESMAUL_HUSNA("esmaul_husna", "Günün Esması", true),
+    DAY_TIMELINE("day_timeline", "Günün Zaman Çizelgesi", true),
     MOSQUE_MODE("mosque_mode", "Cami Modu", true);
 
     companion object {
         val DEFAULT_ORDER: List<HomeCardId> = listOf(
             NEXT_PRAYER,
+            TODAY_SUMMARY,
             PRAYER_TRACKING,
             QURAN,
             RELIGIOUS_DAYS,
@@ -30,10 +33,11 @@ enum class HomeCardId(
             ZIKIR,
             DAILY_VERSE,
             ESMAUL_HUSNA,
+            DAY_TIMELINE,
             MOSQUE_MODE
         )
 
-        val DEFAULT_HIDDEN: Set<HomeCardId> = setOf(ESMAUL_HUSNA)
+        val DEFAULT_HIDDEN: Set<HomeCardId> = setOf(ESMAUL_HUSNA, DAY_TIMELINE)
 
         fun fromKey(key: String): HomeCardId? = entries.firstOrNull { it.key == key }
     }
@@ -52,6 +56,7 @@ object HomeCardPreferences {
     private const val PREFS_NAME = "home_cards_prefs"
     private const val KEY_ORDER = "card_order_csv"
     private const val KEY_HIDDEN = "card_hidden_csv"
+    private const val KEY_TIMELINE_SEEDED = "timeline_card_opt_in_seeded"
 
     private val _config = MutableStateFlow(HomeCardsConfig())
     val config: StateFlow<HomeCardsConfig> = _config.asStateFlow()
@@ -73,9 +78,27 @@ object HomeCardPreferences {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val rawOrder = prefs.getString(KEY_ORDER, null)
         val rawHidden = prefs.getString(KEY_HIDDEN, null)
+        val parsedHidden = parseHidden(rawHidden).toMutableSet()
+        // Mevcut kullanıcılarda kayıtlı gizli listesini bozmadan yeni isteğe bağlı kartları bir kez varsayılan gizli yap
+        val editor = prefs.edit()
+        var dirty = false
+        if (!prefs.getBoolean(KEY_TIMELINE_SEEDED, false)) {
+            if (rawHidden != null) {
+                parsedHidden.add(HomeCardId.DAY_TIMELINE)
+                dirty = true
+            }
+            editor.putBoolean(KEY_TIMELINE_SEEDED, true)
+            dirty = true
+        }
+        if (dirty) {
+            if (rawHidden != null) {
+                editor.putString(KEY_HIDDEN, parsedHidden.joinToString(",") { it.key })
+            }
+            editor.apply()
+        }
         return HomeCardsConfig(
             order = parseOrder(rawOrder),
-            hiddenIds = parseHidden(rawHidden)
+            hiddenIds = parsedHidden
         )
     }
 
@@ -110,6 +133,11 @@ object HomeCardPreferences {
         initialized = true
     }
 
+    fun reload(context: Context) {
+        _config.value = readConfig(context)
+        initialized = true
+    }
+
     private fun parseOrder(csv: String?): List<HomeCardId> {
         if (csv.isNullOrBlank()) return HomeCardId.DEFAULT_ORDER
         val parsed = csv.split(",").mapNotNull { HomeCardId.fromKey(it.trim()) }
@@ -118,6 +146,11 @@ object HomeCardPreferences {
 
     private fun normalizeOrder(list: List<HomeCardId>): List<HomeCardId> {
         val distinct = list.distinct().toMutableList()
+        // Yeni "Bugün" kartı, kayıtlı sırası olan kullanıcılarda da Sıradaki Vakit kartının hemen altına gelir
+        val nextPrayerIndex = distinct.indexOf(HomeCardId.NEXT_PRAYER)
+        if (HomeCardId.TODAY_SUMMARY !in distinct && nextPrayerIndex >= 0) {
+            distinct.add(nextPrayerIndex + 1, HomeCardId.TODAY_SUMMARY)
+        }
         for (defaultCard in HomeCardId.DEFAULT_ORDER) {
             if (defaultCard !in distinct) {
                 distinct.add(defaultCard)

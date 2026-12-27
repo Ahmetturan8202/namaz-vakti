@@ -214,8 +214,8 @@ fun ImsakiyeScreen(
         Scaffold(
             containerColor = Color.Transparent,
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp),
+                .widthIn(max = 680.dp)
+                .fillMaxSize(),
             topBar = {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),

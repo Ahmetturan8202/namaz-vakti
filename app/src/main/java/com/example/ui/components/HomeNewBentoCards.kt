@@ -156,8 +156,12 @@ fun PrayerTrackingBentoTile(
         PrayerTrackingLogic.calculateStreak(recentRecords, nowDate)
     }
     val completedToday = todayRecord?.completedCount() ?: 0
-    val missedSuggestion = remember(recentRecords, nowDate) {
-        KazaPrayerLogic.findMissedPrayersFromPastDays(recentRecords, nowDate)
+    val isBeforeTodayFajr = remember(today, nowTime) {
+        KazaPrayerLogic.isBeforeFajr(today, nowTime)
+    }
+    val missedSuggestion = remember(recentRecords, nowDate, kazaPromptHandled, isBeforeTodayFajr) {
+        val handled = com.example.data.local.KazaAddedGuardPreferences.getHandledKeys(context)
+        KazaPrayerLogic.findYesterdayMissedPrayers(recentRecords, handled, nowDate, isBeforeTodayFajr)
     }
     val canPromptToday = remember(todayIso, kazaPromptHandled) {
         !kazaPromptHandled && KazaPromptPreferences.shouldPromptToday(context, todayIso)
@@ -311,11 +315,16 @@ fun PrayerTrackingBentoTile(
                         onToggle = {
                             scope.launch {
                                 val updated = dao.togglePrayer(todayIso, slot.key)
-                                if (updated?.isPrayerDone(slot.key) == true) {
+                                val doneNow = updated?.isPrayerDone(slot.key) == true
+                                if (doneNow) {
                                     view.performExpressiveConfirm()
+                                    if (slot.key == PrayerTrackingEntity.KEY_FAJR) {
+                                        com.example.service.AlarmService.cancelPendingSnooze(context)
+                                    }
                                 } else {
                                     view.performExpressiveTick()
                                 }
+                                com.example.alarm.DayTimelineReminderScheduler.rescheduleAll(context)
                             }
                         },
                         modifier = Modifier
@@ -353,48 +362,80 @@ fun PrayerTrackingBentoTile(
                         .fillMaxWidth()
                         .testTag("kaza_suggestion_banner")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "${missedSuggestion.dateIso} tarihinde ${missedSuggestion.totalCount} vakit işaretlenmemiş. Kazaya ekle?",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "Dün işaretlenmeyen ${missedSuggestion.totalCount} vakit",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        TextButton(
-                            onClick = {
-                                view.performExpressiveTick()
-                                KazaPromptPreferences.markHandledToday(context, todayIso)
-                                kazaPromptHandled = true
-                            },
-                            modifier = Modifier
-                                .heightIn(min = AppDimens.MinTouchTarget)
-                                .testTag("kaza_suggestion_dismiss_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Geç")
-                        }
-                        TextButton(
-                            onClick = {
-                                view.performExpressiveConfirm()
-                                val deltas = missedSuggestion.prayerKeys.associateWith { 1 }
-                                KazaPromptPreferences.markHandledToday(context, todayIso)
-                                kazaPromptHandled = true
-                                scope.launch {
-                                    kazaRepo.addCounts(deltas)
-                                }
-                            },
-                            modifier = Modifier
-                                .heightIn(min = AppDimens.MinTouchTarget)
-                                .testTag("kaza_suggestion_confirm_button")
-                        ) {
-                            Text("Ekle", fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = {
+                                    view.performExpressiveConfirm()
+                                    com.example.data.local.KazaAddedGuardPreferences.markHandled(
+                                        context,
+                                        missedSuggestion.dateIso,
+                                        missedSuggestion.prayerKeys
+                                    )
+                                    KazaPromptPreferences.markHandledToday(context, todayIso)
+                                    kazaPromptHandled = true
+                                    scope.launch {
+                                        val prev = dao.getDayDirect(missedSuggestion.dateIso)
+                                            ?: PrayerTrackingEntity(dateIso = missedSuggestion.dateIso)
+                                        val keys = missedSuggestion.prayerKeys.toSet()
+                                        dao.upsertDay(
+                                            prev.copy(
+                                                fajrDone = prev.fajrDone || PrayerTrackingEntity.KEY_FAJR in keys,
+                                                dhuhrDone = prev.dhuhrDone || PrayerTrackingEntity.KEY_DHUHR in keys,
+                                                asrDone = prev.asrDone || PrayerTrackingEntity.KEY_ASR in keys,
+                                                maghribDone = prev.maghribDone || PrayerTrackingEntity.KEY_MAGHRIB in keys,
+                                                ishaDone = prev.ishaDone || PrayerTrackingEntity.KEY_ISHA in keys,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                        com.example.alarm.DayTimelineReminderScheduler.rescheduleAll(context)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = AppDimens.MinTouchTarget)
+                                    .testTag("kaza_suggestion_done_button")
+                            ) {
+                                Text("Kıldım")
+                            }
+                            TextButton(
+                                onClick = {
+                                    view.performExpressiveConfirm()
+                                    val unadded = com.example.data.local.KazaAddedGuardPreferences.claimUnaddedKeys(
+                                        context,
+                                        missedSuggestion.dateIso,
+                                        missedSuggestion.prayerKeys
+                                    )
+                                    KazaPromptPreferences.markHandledToday(context, todayIso)
+                                    kazaPromptHandled = true
+                                    if (unadded.isNotEmpty()) {
+                                        val deltas = unadded.associateWith { 1 }
+                                        scope.launch {
+                                            kazaRepo.addCounts(deltas)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = AppDimens.MinTouchTarget)
+                                    .testTag("kaza_suggestion_confirm_button")
+                            ) {
+                                Text("Kazaya ekle", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

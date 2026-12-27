@@ -179,8 +179,8 @@ fun KazaNamaziScreen(
         ) {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
                     .widthIn(max = 600.dp)
+                    .fillMaxSize()
                     .testTag("kaza_screen_root"),
                 contentPadding = PaddingValues(
                     start = AppDimens.ScreenHorizontal,
@@ -209,6 +209,7 @@ fun KazaNamaziScreen(
                                 view.performExpressiveConfirm()
                                 scope.launch(Dispatchers.IO) {
                                     repository.decrement(key)
+                                    com.example.data.local.KazaStatsPreferences.incrementPaid(context)
                                 }
                             }
                         },

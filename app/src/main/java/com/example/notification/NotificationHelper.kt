@@ -31,6 +31,7 @@ object NotificationHelper {
     const val CHANNEL_ID_FOREGROUND = "prayer_times_foreground_channel"
     const val CHANNEL_ID_AGGRESSIVE_LEGACY = "channel_aggressive_alarm"
     const val CHANNEL_ID_AGGRESSIVE = "alarm_fullscreen_v2"
+    const val CHANNEL_ID_WEEKLY_SUMMARY = "weekly_summary_v1"
     const val TEST_NOTIFICATION_ID = 99999
     const val TEST_ALARM_REQUEST_CODE = 88888
     private const val FG_CHANNEL_PREFS = "foreground_channel_prefs"
@@ -38,6 +39,7 @@ object NotificationHelper {
     private const val KEY_FG_CHANNEL_VERSION = "fg_channel_version"
     private const val STD_CHANNEL_PREFS = "standard_channel_prefs"
     private const val KEY_ACTIVE_STD_CHANNEL_ID = "active_std_channel_id"
+    private val stdChannelLock = Any()
 
     /**
      * Uygulama içine gömülü res/raw/ozel_bildirim_sesi.mp3 ses URI'sini döner.
@@ -158,7 +160,7 @@ object NotificationHelper {
      * Android'de aynı ID ile silip oluşturmak eski ses/önem ayarını geri getirebildiği için
      * ses URI hash'li yeni bir kanal ID'si kullanır ve eski/önceki kanalları temizler.
      */
-    fun recreateStandardNotificationChannel(context: Context, soundUri: Uri? = null): String {
+    fun recreateStandardNotificationChannel(context: Context, soundUri: Uri? = null): String = synchronized(stdChannelLock) {
         val finalSoundUri = soundUri ?: getDefaultSoundUri()
         val targetId = getStandardChannelIdForSound(finalSoundUri.toString())
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return targetId
@@ -204,7 +206,7 @@ object NotificationHelper {
         manager.createNotificationChannel(channel)
         prefs.edit().putString(KEY_ACTIVE_STD_CHANNEL_ID, targetId).commit()
         Log.d(TAG, "Standard notification channel created: $targetId with sound URI: $finalSoundUri")
-        return targetId
+        targetId
     }
 
     private fun getPrayerChannelKey(prayerName: String): String = when (prayerName.trim()) {
@@ -396,10 +398,15 @@ object NotificationHelper {
         val activeStandardId = getActiveStandardChannelId(context)
         val existingChannel = manager.getNotificationChannel(activeStandardId)
 
-        // Eğer kanal henüz yoksa Room'dan mevcut sesi çekip oluştur
+        // Eğer kanal henüz yoksa Room'dan mevcut sesi çekip oluştur (askı sonrası yarış durumunu önle)
         if (existingChannel == null) {
             val soundUri = getSelectedSoundUriFromDb(context)
-            recreateStandardNotificationChannel(context, soundUri)
+            synchronized(stdChannelLock) {
+                val latestActiveId = getActiveStandardChannelId(context)
+                if (manager.getNotificationChannel(latestActiveId) == null) {
+                    recreateStandardNotificationChannel(context, soundUri)
+                }
+            }
         }
 
         ensureAggressiveAlarmChannelCreated(context)
@@ -409,6 +416,23 @@ object NotificationHelper {
         if (existingFgChannel == null) {
             recreateForegroundNotificationChannel(context)
         }
+        ensureWeeklySummaryChannelCreated(context)
+    }
+
+    fun ensureWeeklySummaryChannelCreated(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ID_WEEKLY_SUMMARY
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return CHANNEL_ID_WEEKLY_SUMMARY
+        val channel = NotificationChannel(
+            CHANNEL_ID_WEEKLY_SUMMARY,
+            "Haftalık Özet",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Pazar akşamları isteğe bağlı haftalık ibadet özeti bildirimi"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+        return CHANNEL_ID_WEEKLY_SUMMARY
     }
 
     /**

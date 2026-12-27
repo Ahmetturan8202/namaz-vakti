@@ -37,11 +37,13 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -270,6 +272,7 @@ fun BentoShimmerBox(
 @Composable
 fun HomeCardId.icon(): ImageVector = when (this) {
     HomeCardId.NEXT_PRAYER -> Icons.Outlined.Schedule
+    HomeCardId.TODAY_SUMMARY -> Icons.Outlined.DonutLarge
     HomeCardId.PRAYER_TRACKING -> Icons.Outlined.CheckCircle
     HomeCardId.QURAN -> Icons.AutoMirrored.Outlined.MenuBook
     HomeCardId.RELIGIOUS_DAYS -> Icons.Outlined.CalendarMonth
@@ -277,6 +280,7 @@ fun HomeCardId.icon(): ImageVector = when (this) {
     HomeCardId.ZIKIR -> Icons.Outlined.TouchApp
     HomeCardId.DAILY_VERSE -> Icons.Outlined.AutoAwesome
     HomeCardId.ESMAUL_HUSNA -> Icons.Outlined.AutoAwesome
+    HomeCardId.DAY_TIMELINE -> Icons.Outlined.WbTwilight
     HomeCardId.MOSQUE_MODE -> Icons.Outlined.Mosque
 }
 

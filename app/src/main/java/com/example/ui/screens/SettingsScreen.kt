@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.AlarmOn
@@ -31,6 +40,7 @@ import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Mosque
@@ -117,11 +127,13 @@ import com.example.ui.components.AppLogo
 import com.example.ui.components.MosqueAttributionBottomSheet
 import com.example.ui.components.rememberIsNetworkMetered
 import com.example.ui.components.rememberResolvedMosqueBackground
+import com.example.ui.theme.AppColorTheme
 import com.example.ui.theme.AppDimens
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemePreferences
 import com.example.ui.theme.performExpressiveTick
 import com.example.ui.theme.staggeredAppear
+import com.example.ui.theme.themePreviewSwatches
 
 @Composable
 fun SettingsScreen(
@@ -148,7 +160,8 @@ fun SettingsScreen(
     onOpenKaza: () -> Unit = {},
     onOpenPrayerStats: () -> Unit = {},
     onOpenEsmaulHusna: () -> Unit = {},
-    activeCoachMarkTargetKey: String? = null
+    activeCoachMarkTargetKey: String? = null,
+    onNavigateBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -205,35 +218,59 @@ fun SettingsScreen(
         "$cityLabel, $districtLabel"
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 600.dp)
-            .testTag("settings_screen_root"),
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize()
+                .then(if (onNavigateBack != null) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
+                .testTag("settings_screen_root"),
         contentPadding = PaddingValues(
             start = AppDimens.ScreenHorizontal,
             end = AppDimens.ScreenHorizontal,
             top = AppDimens.SpaceMD,
-            bottom = AppDimens.FloatingBottomBarSpace
+            bottom = if (onNavigateBack != null) AppDimens.SpaceLG else AppDimens.FloatingBottomBarSpace
         ),
         verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceMD)
     ) {
         item {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXXS),
-                modifier = Modifier.staggeredAppear(0)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggeredAppear(0),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Ayarlar",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Görünüm, konum, bildirimler ve sistem tercihleri",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (onNavigateBack != null) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Geri dön",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXXS),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Ayarlar",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Görünüm, konum, bildirimler ve sistem tercihleri",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -287,21 +324,99 @@ fun SettingsScreen(
                 }
                 SettingsDivider()
                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val systemDark = isSystemInDarkTheme()
+                val previewDarkTheme = when (appearance.themeMode) {
+                    ThemeMode.SYSTEM -> systemDark
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .coachMarkTarget("settings_theme_colors_section")
+                        .padding(vertical = AppDimens.SpaceSM),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = AppDimens.SpaceMD),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Renk Teması",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (supportsDynamicColor && appearance.dynamicColorEnabled) {
+                                "Telefonun renkleri (duvar kağıdına uyumlu)"
+                            } else {
+                                "${appearance.colorTheme.label} · ${appearance.colorTheme.descriptionTr}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = AppDimens.SpaceMD),
+                        horizontalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS),
+                        modifier = Modifier.testTag("settings_color_theme_selector")
+                    ) {
+                        items(AppColorTheme.entries, key = { it.name }) { theme ->
+                            val isSelected = !appearance.dynamicColorEnabled && appearance.colorTheme == theme
+                            val swatches = remember(theme, previewDarkTheme) {
+                                themePreviewSwatches(theme, previewDarkTheme)
+                            }
+                            ColorThemeSwatchCard(
+                                label = theme.label,
+                                primaryColor = swatches.primary,
+                                backgroundColor = swatches.background,
+                                accentContainerColor = swatches.accentContainer,
+                                selected = isSelected,
+                                onClick = {
+                                    view.performExpressiveTick()
+                                    ThemePreferences.selectColorTheme(context, theme)
+                                },
+                                modifier = Modifier.testTag(
+                                    "settings_color_theme_${theme.name.lowercase(java.util.Locale.ROOT)}"
+                                )
+                            )
+                        }
+                        if (supportsDynamicColor) {
+                            item(key = "DYNAMIC_PHONE_COLORS") {
+                                val isSelected = appearance.dynamicColorEnabled
+                                ColorThemeSwatchCard(
+                                    label = "Telefonun renkleri",
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    accentContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    selected = isSelected,
+                                    useDynamicIcon = true,
+                                    onClick = {
+                                        view.performExpressiveTick()
+                                        ThemePreferences.setDynamicColorEnabled(context, true)
+                                    },
+                                    modifier = Modifier.testTag("settings_color_theme_dynamic")
+                                )
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
                 SettingsSwitchRow(
-                    icon = Icons.Outlined.Palette,
-                    title = "Dinamik Renk (Material You)",
-                    subtitle = if (supportsDynamicColor) {
-                        "Açıkken duvar kağıdı renklerini, kapalıyken amber/lacivert marka temasını kullanır"
+                    icon = Icons.Outlined.DarkMode,
+                    title = "Tam siyah (AMOLED)",
+                    subtitle = if (appearance.themeMode == ThemeMode.LIGHT) {
+                        "Açık temada pasif · koyu modda arka planı tam siyah yapar"
                     } else {
-                        "Android 12 ve üzeri cihazlarda desteklenir"
+                        "Koyu temada arka planı saf siyah (#000000) yapar"
                     },
-                    checked = supportsDynamicColor && appearance.dynamicColorEnabled,
-                    enabled = supportsDynamicColor,
+                    checked = appearance.amoledBlackEnabled,
+                    enabled = appearance.themeMode != ThemeMode.LIGHT,
                     onCheckedChange = { enabled ->
                         view.performExpressiveTick()
-                        ThemePreferences.setDynamicColorEnabled(context, enabled)
+                        ThemePreferences.setAmoledBlackEnabled(context, enabled)
                     },
-                    modifier = Modifier.testTag("settings_dynamic_color_switch")
+                    modifier = Modifier.testTag("settings_amoled_black_switch")
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
@@ -784,6 +899,16 @@ fun SettingsScreen(
             }
         }
 
+        // 5b. Uyandırma Görevi ve Erteleme
+        item {
+            com.example.ui.components.WakeTaskSettingsCard()
+        }
+
+        // 5c. Yedekleme
+        item {
+            com.example.ui.components.BackupSettingsCard()
+        }
+
         // 6. Güncellemeler
         item {
             SettingsUpdatesGroup(
@@ -845,6 +970,7 @@ fun SettingsScreen(
         item {
             Spacer(modifier = Modifier.height(AppDimens.SpaceXS))
         }
+    }
     }
 
     if (showFullScreenPermissionDialog) {
@@ -1243,5 +1369,99 @@ private fun MosqueBackgroundPreviewRow(
         )
     }
 }
+
+@Composable
+private fun ColorThemeSwatchCard(
+    label: String,
+    primaryColor: androidx.compose.ui.graphics.Color,
+    backgroundColor: androidx.compose.ui.graphics.Color,
+    accentContainerColor: androidx.compose.ui.graphics.Color,
+    selected: Boolean,
+    useDynamicIcon: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(AppDimens.ChipRadius),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .width(126.dp)
+            .heightIn(min = 84.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (useDynamicIcon) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(primaryColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(backgroundColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(accentContainerColor)
+                        )
+                    }
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "Seçili",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 
 

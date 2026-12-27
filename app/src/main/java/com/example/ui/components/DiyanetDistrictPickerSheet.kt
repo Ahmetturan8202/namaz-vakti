@@ -145,7 +145,7 @@ fun DiyanetDistrictPickerSheet(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Otomatik konum eşleştirme bulunamadığında veya farklı bir bölge için vakit almak istediğinizde Diyanet veritabanından il ve ilçenizi seçebilirsiniz. Seçilen ilçenin resmi 'Diyanet ID'si Room DB'ye kaydedilecektir.",
+                        text = "Konumunuz bulunamadıysa veya başka bir yerin vakitlerini istiyorsanız il ve ilçenizi buradan seçin. Vakitler Diyanet takviminden alınır.",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -264,7 +264,7 @@ fun DiyanetDistrictPickerSheet(
 
             // 2. İlçe Dropdown
             Text(
-                text = "2. İlçe Seçiniz (Diyanet ID Belirleme)",
+                text = "2. İlçe Seçiniz",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -476,7 +476,7 @@ fun DiyanetDistrictPickerSheet(
                                     modifier = Modifier.size(14.dp).padding(top = 2.dp)
                                 )
                                 Text(
-                                    text = "30 Günlük resmi takvim doğrudan Diyanet ID (${selectedDistrictSnapshot.ilceID}) kullanılarak Room DB'ye kaydedilecektir.",
+                                    text = "30 günlük resmi Diyanet takvimi telefonunuza kaydedilir.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

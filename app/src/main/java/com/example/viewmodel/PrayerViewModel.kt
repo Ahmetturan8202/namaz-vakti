@@ -851,6 +851,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             AlarmScheduler.scheduleAllAlarms(context, today, settings, daysMap)
             com.example.geofence.PrayerTimeSilenceManager.scheduleAllAlarms(context)
             com.example.alarm.SpecialReminderScheduler.scheduleAll(context)
+            com.example.alarm.DayTimelineReminderScheduler.rescheduleAll(context)
             PrayerWidgetProvider.updateAllWidgets(context)
         } catch (e: Exception) {
             Log.e("PrayerViewModel", "Failed to reschedule alarms safely", e)
