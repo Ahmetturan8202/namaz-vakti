@@ -391,6 +391,17 @@ object FeatureTourCatalog {
             targetKey = "quran_mode_hifz",
             coachMarkTitle = "Hafızlık Kur'an'ı",
             coachMarkMessage = "Kur'an ekranının üstünden Mushaf, Hafızlık ve Metin arasında geçebilirsiniz."
+        ),
+        // v116 — Hafızlık baskı düzeni
+        FeatureTourEntry(
+            id = "hifz_print_v116",
+            versionCode = 116,
+            title = "Hafızlık Sayfaları Yenilendi",
+            description = "Aynı cüzdeki benzer ayetlerin yazısı artık renkli. Kenardaki sayılar benzerinin cüzün kaçıncı sayfasında olduğunu, alttaki satır sonraki sayfanın başını gösterir.",
+            targetScreen = FeatureTourTargetScreen.QURAN_HIFZ,
+            targetKey = "quran_mode_hifz",
+            coachMarkTitle = "Hafızlık Sayfaları",
+            coachMarkMessage = "22/7 gibi kırmızı sayılar cüzü ve cüzün sondan kaçıncı sayfası olduğunu gösterir."
         )
     )
 

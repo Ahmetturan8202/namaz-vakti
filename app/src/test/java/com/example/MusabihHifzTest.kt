@@ -1,25 +1,21 @@
 package com.example
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FeatureTourCatalog
 import com.example.data.local.MusabihRepository
 import com.example.data.local.QuranPdfPageMapper
+import com.example.data.local.QuranPdfRepository
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MusabihHifzTest {
 
     private val data by lazy {
@@ -97,27 +93,43 @@ class MusabihHifzTest {
     }
 
     @Test
-    fun highlight_coloursPaper_butKeepsInk() {
-        val region = MusabihRepository.Region(0, 0, 2, 30, 100f, 100f, 300f, 142f)
-        val bitmap = Bitmap.createBitmap(581, 841, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.WHITE)
-        bitmap.setPixel(200, 120, Color.BLACK)
-        MusabihRepository.drawHighlights(Canvas(bitmap), listOf(region), 581, 841, nightMode = false)
-        assertNotEquals(Color.WHITE, bitmap.getPixel(150, 120))
-        assertEquals(Color.BLACK, bitmap.getPixel(200, 120))
-        assertEquals(Color.WHITE, bitmap.getPixel(400, 120))
+    fun similarAyahs_areAlwaysInTheSameJuz() {
+        fun juz(page: Int) = ((page - 1).coerceAtLeast(0) / 20 + 1).coerceAtMost(30)
+        for (group in data.groups) {
+            assertEquals("$group", 1, group.map { juz(it.mushafPage) }.distinct().size)
+        }
+    }
 
-        val night = Bitmap.createBitmap(581, 841, Bitmap.Config.ARGB_8888)
-        night.eraseColor(0xFF141210.toInt())
-        night.setPixel(200, 120, Color.WHITE)
-        MusabihRepository.drawHighlights(Canvas(night), listOf(region), 581, 841, nightMode = true)
-        assertNotEquals(0xFF141210.toInt(), night.getPixel(150, 120))
-        assertEquals(Color.WHITE, night.getPixel(200, 120))
+    @Test
+    fun hifzPrint_hasAllPages_andKeepsDecoratedOpeningPages() {
+        val bytes = ApplicationProvider.getApplicationContext<Application>()
+            .assets.open(QuranPdfRepository.HIFZ_PDF_NAME).use { it.readBytes() }
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(text.startsWith("%PDF-") && text.trimEnd().endsWith("%%EOF"))
+        assertTrue(text.contains("/Type/Pages/Count ${QuranPdfPageMapper.TOTAL_MUSHAF_PAGES + 1}"))
+        assertFalse(QuranPdfRepository.usesHifzPrint(0, true))
+        assertFalse(QuranPdfRepository.usesHifzPrint(1, true))
+        assertTrue(QuranPdfRepository.usesHifzPrint(2, true))
+        assertFalse(QuranPdfRepository.usesHifzPrint(300, false))
+    }
+
+    @Test
+    fun nightMatrix_turnsPaperDark_inkLight_andKeepsHue() {
+        fun night(r: Int, g: Int, b: Int): List<Float> = (0..2).map { row ->
+            val m = QuranPdfRepository.HIFZ_NIGHT_MATRIX
+            (m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 4]).coerceIn(0f, 255f)
+        }
+        assertTrue(night(248, 241, 222).all { it < 60f })
+        assertTrue(night(28, 26, 26).all { it > 190f })
+        val pink = night(204, 31, 107)
+        assertTrue("$pink", pink[0] > pink[2] && pink[2] > pink[1])
+        val blue = night(26, 112, 189)
+        assertTrue("$blue", blue[2] > blue[1] && blue[1] > blue[0])
     }
 
     @Test
     fun whatsNew_announcesHifzMushaf() {
-        val entries = FeatureTourCatalog.entriesForUpgrade(114, 115, isFreshInstall = false)
-        assertEquals(listOf("hifz_colors_v115"), entries.map { it.id })
+        val entries = FeatureTourCatalog.entriesForUpgrade(115, 116, isFreshInstall = false)
+        assertEquals(listOf("hifz_print_v116"), entries.map { it.id })
     }
 }

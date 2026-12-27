@@ -1,11 +1,6 @@
 package com.example.data.local
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RectF
 import android.util.Log
 import org.json.JSONObject
 import kotlin.math.min
@@ -14,8 +9,8 @@ import kotlin.math.min
  * Hafızlık görünümü: mushaf sayfasındaki müşabih (birbirine benzeyen) ayet parçalarının
  * sayfa üzerindeki yerleri ve hangi ayetlere benzedikleri.
  *
- * Veri (assets/musabih_renk.json) yalnızca konum ve ayet numarası içerir; sayfanın yazısı ve
- * baskısı gömülü kuran.pdf'ten olduğu gibi çizilir.
+ * Benzerlik yalnızca aynı cüz içinde aranır. Veri (assets/musabih_renk.json) yalnızca konum ve
+ * ayet numarası içerir; renkli yazı hafizlik.pdf'in kendisindedir (bkz. QuranPdfRepository).
  * Benzerlik kaynakları (CC0): ahmadjz/quran-mutashabihat, Waqar144/Quran_Mutashabihat_Data.
  */
 object MusabihRepository {
@@ -44,18 +39,6 @@ object MusabihRepository {
     data class Data(
         val groups: List<List<AyahRef>>,
         val regionsByPage: Map<Int, List<Region>>
-    )
-
-    // Açık zemin: mürekkebi koruyan "çarpma" renkleri
-    private val LIGHT_COLORS = intArrayOf(
-        0xFFFFD666.toInt(), 0xFF96D6FF.toInt(), 0xFFAAE8A0.toInt(),
-        0xFFFFB2BE.toInt(), 0xFFD4BEFF.toInt(), 0xFFFFBE8C.toInt()
-    )
-
-    // Gece zemini: açık yazıyı koruyan koyu tonlar
-    private val NIGHT_COLORS = intArrayOf(
-        0xFF5E4600.toInt(), 0xFF00426A.toInt(), 0xFF16501A.toInt(),
-        0xFF6A1F2E.toInt(), 0xFF452E78.toInt(), 0xFF6C3506.toInt()
     )
 
     @Volatile
@@ -170,33 +153,5 @@ object MusabihRepository {
         val px = (x - left) / scale
         val py = (y - top) / scale
         return if (px in 0f..PAGE_WIDTH && py in 0f..PAGE_HEIGHT) px to py else null
-    }
-
-    /** Renkleri sayfanın üstüne, yazıyı bozmadan sürer. */
-    fun drawHighlights(
-        canvas: Canvas,
-        regions: List<Region>,
-        bitmapWidth: Int,
-        bitmapHeight: Int,
-        nightMode: Boolean
-    ) {
-        if (regions.isEmpty()) return
-        val sx = bitmapWidth / PAGE_WIDTH
-        val sy = bitmapHeight / PAGE_HEIGHT
-        val radius = 5f * sx
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(
-                if (nightMode) PorterDuff.Mode.SCREEN else PorterDuff.Mode.MULTIPLY
-            )
-        }
-        val palette = if (nightMode) NIGHT_COLORS else LIGHT_COLORS
-        val rect = RectF()
-        for (region in regions) {
-            // Başka bir benzerlikle örtüşen parça: yalnızca dokunulabilir, ayrıca boyanmaz
-            if (region.colorIndex < 0) continue
-            paint.color = palette[region.colorIndex % palette.size]
-            rect.set(region.left * sx, region.top * sy, region.right * sx, region.bottom * sy)
-            canvas.drawRoundRect(rect, radius, radius, paint)
-        }
     }
 }

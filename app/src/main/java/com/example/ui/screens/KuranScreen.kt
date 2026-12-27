@@ -561,7 +561,7 @@ fun KuranScreen(
                     if (readerMode == QuranReaderMode.MUSHAF && hifzColors) {
                         LiquidGlassSurface(shape = CircleShape, shadowElevation = 6.dp) {
                             Text(
-                                text = "Renkli yere dokunun, benzer ayetleri görün",
+                                text = "Renkli yazıya dokunun, bu cüzdeki benzerlerini görün",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)

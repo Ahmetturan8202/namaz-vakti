@@ -43,10 +43,12 @@ class QuranPdfRepository(context: Context) : Closeable {
 
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var pdfRenderer: PdfRenderer? = null
+    private var hifzDescriptor: ParcelFileDescriptor? = null
+    private var hifzRenderer: PdfRenderer? = null
     private var cachedWidthPx: Int = 0
     private var cachedNightMode: Boolean = false
 
-    /** Hafızlık görünümü: müşabih ayet parçaları sayfa üzerinde renklendirilir. */
+    /** Hafızlık görünümü: sayfalar, müşabih ayetleri renkli mürekkeple dizilmiş hafizlik.pdf'ten çizilir. */
     @Volatile
     var hifzColorsEnabled: Boolean = false
 
@@ -72,6 +74,15 @@ class QuranPdfRepository(context: Context) : Closeable {
         const val ASSET_PDF_NAME = "kuran.pdf"
         const val PDF_FILE_NAME = "kuran.pdf"
 
+        /** Hafızlık düzeni; sayfa sırası mushaf sayfa numarasıyla aynıdır (0..604). */
+        const val HIFZ_PDF_NAME = "hafizlik.pdf"
+
+        /** Süslü ilk iki sayfa (Fâtiha ve Bakara başı) her iki görünümde de asıl baskıdan çizilir. */
+        const val FIRST_HIFZ_PAGE = 2
+
+        fun usesHifzPrint(mushafPage: Int, hifzColors: Boolean): Boolean =
+            hifzColors && mushafPage >= FIRST_HIFZ_PAGE
+
         /** 2x ekran genişliği hedefi (OOM önlemek için makul üst sınırla). */
         const val MAX_RENDER_WIDTH_PX = 2160
         const val MIN_RENDER_WIDTH_PX = 720
@@ -80,6 +91,21 @@ class QuranPdfRepository(context: Context) : Closeable {
         private const val LIGHT_PAPER_COLOR = 0xFFFCF8F2.toInt()
         // Gece modu için koyu yumuşak zemin
         private const val NIGHT_PAPER_COLOR = 0xFF141210.toInt()
+
+        private val NIGHT_MATRIX = floatArrayOf(
+            -0.90f, 0f, 0f, 0f, 240f,
+            0f, -0.88f, 0f, 0f, 232f,
+            0f, 0f, -0.82f, 0f, 214f,
+            0f, 0f, 0f, 1f, 0f
+        )
+
+        /** Açık-koyu tersine döner, renklerin kendisi (pembe, mor, mavi…) aynı kalır. */
+        internal val HIFZ_NIGHT_MATRIX = floatArrayOf(
+            0.529f, -1.316f, -0.133f, 0f, 246f,
+            -0.391f, -0.396f, -0.133f, 0f, 240f,
+            -0.391f, -1.316f, 0.787f, 0f, 232f,
+            0f, 0f, 0f, 1f, 0f
+        )
 
         @Volatile
         private var INSTANCE: QuranPdfRepository? = null
@@ -121,7 +147,7 @@ class QuranPdfRepository(context: Context) : Closeable {
             if (existingRenderer != null) {
                 return@withContext Result.success(existingRenderer.pageCount)
             }
-            copyAssetIfNeeded()
+            copyAssetIfNeeded(ASSET_PDF_NAME, pdfFile)
             val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(pfd)
             fileDescriptor = pfd
@@ -134,10 +160,9 @@ class QuranPdfRepository(context: Context) : Closeable {
         }
     }
 
-    private fun copyAssetIfNeeded() {
-        val target = pdfFile
+    private fun copyAssetIfNeeded(assetName: String, target: File) {
         val expectedLength = try {
-            appContext.assets.openFd(ASSET_PDF_NAME).use { it.length }
+            appContext.assets.openFd(assetName).use { it.length }
         } catch (_: Exception) {
             -1L
         }
@@ -148,9 +173,9 @@ class QuranPdfRepository(context: Context) : Closeable {
             }
         }
 
-        val tmpFile = File(appContext.filesDir, "$PDF_FILE_NAME.tmp")
+        val tmpFile = File(appContext.filesDir, "${target.name}.tmp")
         try {
-            appContext.assets.open(ASSET_PDF_NAME).use { input ->
+            appContext.assets.open(assetName).use { input ->
                 FileOutputStream(tmpFile).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var bytesRead: Int
@@ -195,8 +220,9 @@ class QuranPdfRepository(context: Context) : Closeable {
             val initResult = if (existingRenderer == null) ensureInitializedOnPdfThread() else Result.success(existingRenderer.pageCount)
             if (initResult.isFailure) return@withContext null
 
-            val renderer = pdfRenderer ?: return@withContext null
-            val pdfIndex = QuranPdfPageMapper.mushafPageToPdfIndex(safePage)
+            val hifzPrint = usesHifzPrint(safePage, hifzColors)
+            val renderer = (if (hifzPrint) hifzRendererOnPdfThread() else pdfRenderer) ?: return@withContext null
+            val pdfIndex = if (hifzPrint) safePage else QuranPdfPageMapper.mushafPageToPdfIndex(safePage)
             if (pdfIndex !in 0 until renderer.pageCount) return@withContext null
 
             cachedWidthPx = clampedWidth
@@ -257,7 +283,7 @@ class QuranPdfRepository(context: Context) : Closeable {
         return try {
             val existingRenderer = pdfRenderer
             if (existingRenderer != null) return Result.success(existingRenderer.pageCount)
-            copyAssetIfNeeded()
+            copyAssetIfNeeded(ASSET_PDF_NAME, pdfFile)
             val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(pfd)
             fileDescriptor = pfd
@@ -266,6 +292,23 @@ class QuranPdfRepository(context: Context) : Closeable {
         } catch (e: Exception) {
             Log.e(TAG, "PDF açılamadı", e)
             Result.failure(e)
+        }
+    }
+
+    /** Hafızlık PDF'ini ilk ihtiyaçta açar. */
+    private fun hifzRendererOnPdfThread(): PdfRenderer? {
+        hifzRenderer?.let { return it }
+        return try {
+            val file = File(appContext.filesDir, HIFZ_PDF_NAME)
+            copyAssetIfNeeded(HIFZ_PDF_NAME, file)
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            PdfRenderer(pfd).also {
+                hifzDescriptor = pfd
+                hifzRenderer = it
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Hafızlık PDF'i açılamadı", e)
+            null
         }
     }
 
@@ -279,8 +322,9 @@ class QuranPdfRepository(context: Context) : Closeable {
         if (pdfRenderer == null) {
             if (ensureInitializedOnPdfThread().isFailure) return null
         }
-        val renderer = pdfRenderer ?: return null
-        val pdfIndex = QuranPdfPageMapper.mushafPageToPdfIndex(mushafPage)
+        val hifzPrint = usesHifzPrint(mushafPage, hifzColors)
+        val renderer = (if (hifzPrint) hifzRendererOnPdfThread() else pdfRenderer) ?: return null
+        val pdfIndex = if (hifzPrint) mushafPage else QuranPdfPageMapper.mushafPageToPdfIndex(mushafPage)
         if (pdfIndex !in 0 until renderer.pageCount) return null
 
         return try {
@@ -301,19 +345,19 @@ class QuranPdfRepository(context: Context) : Closeable {
         }
     }
 
-    /** Kağıt tonunu / gece modunu uygular; hafızlık görünümünde müşabih yerleri renklendirir. */
+    /** Kağıt tonunu / gece modunu uygular. Hafızlık sayfasının kağıdı kendinden krem renklidir. */
     private fun finishPage(
         rendered: Bitmap,
         mushafPage: Int,
         nightMode: Boolean,
         hifzColors: Boolean
     ): Bitmap {
-        val page = if (nightMode) applyNightModeInvert(rendered) else tintPaperWarmCream(rendered)
-        if (hifzColors) {
-            val regions = MusabihRepository.load(appContext).regionsByPage[mushafPage].orEmpty()
-            MusabihRepository.drawHighlights(Canvas(page), regions, page.width, page.height, nightMode)
+        val hifzPrint = usesHifzPrint(mushafPage, hifzColors)
+        return when {
+            nightMode -> applyNightModeInvert(rendered, if (hifzPrint) HIFZ_NIGHT_MATRIX else NIGHT_MATRIX)
+            hifzPrint -> rendered
+            else -> tintPaperWarmCream(rendered)
         }
-        return page
     }
 
     /**
@@ -332,16 +376,9 @@ class QuranPdfRepository(context: Context) : Closeable {
     /**
      * Gece modu: PDF vektör çizimini yumuşak koyu zemin + sıcak fildişi metin kontrastına çevirir.
      */
-    private fun applyNightModeInvert(source: Bitmap): Bitmap {
+    private fun applyNightModeInvert(source: Bitmap, values: FloatArray): Bitmap {
         val paint = android.graphics.Paint().apply {
-            val matrix = android.graphics.ColorMatrix(
-                floatArrayOf(
-                    -0.90f, 0f, 0f, 0f, 240f,
-                    0f, -0.88f, 0f, 0f, 232f,
-                    0f, 0f, -0.82f, 0f, 214f,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
+            val matrix = android.graphics.ColorMatrix(values)
             colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
         }
         val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
@@ -374,8 +411,18 @@ class QuranPdfRepository(context: Context) : Closeable {
                 fileDescriptor?.close()
             } catch (_: Exception) {
             }
+            try {
+                hifzRenderer?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                hifzDescriptor?.close()
+            } catch (_: Exception) {
+            }
             pdfRenderer = null
             fileDescriptor = null
+            hifzRenderer = null
+            hifzDescriptor = null
         }
         pdfExecutor.shutdown()
     }

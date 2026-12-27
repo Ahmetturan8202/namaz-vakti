@@ -86,7 +86,7 @@ fun MusabihBottomSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Bu söz ${similar.size} yerde benzer şekilde geçiyor.",
+                        text = "Bu cüzde ${similar.size} ayette benzer şekilde geçiyor.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
