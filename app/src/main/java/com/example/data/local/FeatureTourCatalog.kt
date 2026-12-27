@@ -402,6 +402,17 @@ object FeatureTourCatalog {
             targetKey = "quran_mode_hifz",
             coachMarkTitle = "Hafızlık Sayfaları",
             coachMarkMessage = "22/7 gibi kırmızı sayılar cüzü ve cüzün sondan kaçıncı sayfası olduğunu gösterir."
+        ),
+        // v117 — Hafızlık sayfalarının kendi tasarımı
+        FeatureTourEntry(
+            id = "hifz_design_v117",
+            versionCode = 117,
+            title = "Hafızlık Sayfalarına Yeni Tasarım",
+            description = "Yazı daha dolgun ve okunaklı. Lacivert-altın çerçeve, yıldız ayet gülleri, kenarda hizip ve secde işaretleri eklendi; benzer ayetlerde ayırt eden kelime de renklendi.",
+            targetScreen = FeatureTourTargetScreen.QURAN_HIFZ,
+            targetKey = "quran_mode_hifz",
+            coachMarkTitle = "Hafızlık Sayfaları",
+            coachMarkMessage = "Hizip ve secde yerlerini sayfanın dış kenarındaki etiketlerden görebilirsiniz."
         )
     )
 

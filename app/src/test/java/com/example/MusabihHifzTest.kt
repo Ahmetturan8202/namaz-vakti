@@ -129,7 +129,7 @@ class MusabihHifzTest {
 
     @Test
     fun whatsNew_announcesHifzMushaf() {
-        val entries = FeatureTourCatalog.entriesForUpgrade(115, 116, isFreshInstall = false)
-        assertEquals(listOf("hifz_print_v116"), entries.map { it.id })
+        val entries = FeatureTourCatalog.entriesForUpgrade(116, 117, isFreshInstall = false)
+        assertEquals(listOf("hifz_design_v117"), entries.map { it.id })
     }
 }
