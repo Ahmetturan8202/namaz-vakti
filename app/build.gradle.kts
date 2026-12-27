@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.namazvakti.bafnix"
     minSdk = 24
     targetSdk = 36
-    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 117
-    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.17"
+    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 118
+    versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.18"
 
     val updateManifestUrl = (System.getenv("UPDATE_MANIFEST_URL") ?: "")
       .replace("\\", "\\\\")

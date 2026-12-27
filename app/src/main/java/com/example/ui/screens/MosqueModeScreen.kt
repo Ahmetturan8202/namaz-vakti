@@ -76,6 +76,9 @@ fun MosqueModeScreen(
     val geofenceDwellSeconds by viewModel.geofenceDwellSeconds.collectAsState()
     val timeSilenceConfig by viewModel.timeSilenceConfig.collectAsState()
 
+    val noSilenceZoneCount by viewModel.noSilenceZoneCount.collectAsState()
+    val isSavingNoSilenceZone by viewModel.isSavingNoSilenceZone.collectAsState()
+
     val nearbyMosques by viewModel.nearbyMosques.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val isLoadingNearby by viewModel.isLoadingNearby.collectAsState()
@@ -477,6 +480,56 @@ fun MosqueModeScreen(
                                         onCheckedChange = { viewModel.setVibrateOnly(it) },
                                         colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.primary, checkedTrackColor = MaterialTheme.colorScheme.primary)
                                     )
+                                }
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+
+                                // ================= HARİÇ TUTULAN YERLER (EV, İŞ YERİ) =================
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Camiye Yakın Ev veya İş Yeri",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (noSilenceZoneCount == 0) {
+                                            "Oradayken bir kez dokunun, Cami Modu orada telefonu sessize almasın."
+                                        } else {
+                                            "$noSilenceZoneCount yerde telefon sessize alınmıyor."
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.addNoSilenceZoneHere() },
+                                        enabled = !isSavingNoSilenceZone,
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("btn_no_silence_here")
+                                    ) {
+                                        Text(
+                                            text = if (isSavingNoSilenceZone) "Konum alınıyor…" else "Bulunduğum Yerde Sessize Alma",
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    if (noSilenceZoneCount > 0) {
+                                        TextButton(
+                                            onClick = { viewModel.clearNoSilenceZones() },
+                                            modifier = Modifier.testTag("btn_clear_no_silence")
+                                        ) {
+                                            Text(text = "Kayıtlı yerleri kaldır", fontSize = 12.5.sp)
+                                        }
+                                    }
                                 }
 
                                 HorizontalDivider(

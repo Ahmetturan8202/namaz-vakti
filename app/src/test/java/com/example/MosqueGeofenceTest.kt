@@ -106,17 +106,16 @@ class MosqueGeofenceTest {
             com.example.geofence.MosqueGeofenceManager.findMatchingMosque(staleLoc, listOf(mosque), 100f, now)
         )
 
-        // Effective radius = configuredRadius(100) + min(accuracy=80, 50) = 150m
-        // ~130m north (~0.00117 deg) should match
+        // ~130m north (~0.00117 deg) is outside the 100m radius: error must not widen it
         val insideEffective = android.location.Location("test").apply {
             latitude = 41.0054 + 0.00117
             longitude = 28.9768
             accuracy = 80f
             time = now
         }
-        assertEquals(
-            mosque.id,
-            com.example.geofence.MosqueGeofenceManager.findMatchingMosque(insideEffective, listOf(mosque), 100f, now)?.id
+        assertNull(
+            "Konum sapması yarıçapa eklenmemeli",
+            com.example.geofence.MosqueGeofenceManager.findMatchingMosque(insideEffective, listOf(mosque), 100f, now)
         )
 
         // ~180m north (~0.00162 deg) exceeds capped effectiveRadius (150m) and should be rejected
@@ -127,7 +126,7 @@ class MosqueGeofenceTest {
             time = now
         }
         assertNull(
-            "Efektif yarıçapı (100+50=150m) aşan konum reddedilmeli",
+            "Yarıçapı aşan konum reddedilmeli",
             com.example.geofence.MosqueGeofenceManager.findMatchingMosque(outsideEffective, listOf(mosque), 100f, now)
         )
     }
@@ -509,17 +508,17 @@ class MosqueGeofenceTest {
             mgr.evaluateMosqueLocation(staleLoc, listOf(mosque), 100f, now)
         )
 
-        // Inside: distance <= 100 + min(80, 50) = 150m (~120m north)
+        // Inside: precise fix within the 100m radius (~80m north)
         val insideLoc = android.location.Location("test").apply {
-            latitude = 41.0054 + 0.00108
+            latitude = 41.0054 + 0.00072
             longitude = 28.9768
-            accuracy = 80f
+            accuracy = 30f
             time = now
         }
         val insideRes = mgr.evaluateMosqueLocation(insideLoc, listOf(mosque), 100f, now)
         assertTrue(insideRes is com.example.geofence.MosqueGeofenceManager.MosqueLocationMatch.Inside && insideRes.mosque.id == 1L)
 
-        // Uncertain band: acc = 120m -> inside <= 150m, outside > 100 + 120 + 50 = 270m
+        // Uncertain band: acc = 120m -> never inside, outside > 100 + 120 + 50 = 270m
         // ~220m north (~0.00198 deg) must be Unusable (not Outside!)
         val uncertainLoc = android.location.Location("test").apply {
             latitude = 41.0054 + 0.00198

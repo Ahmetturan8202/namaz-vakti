@@ -77,6 +77,13 @@ class MosqueModeViewModel(
     private val _geofenceDwellSeconds = MutableStateFlow(MosqueGeofenceManager.getGeofenceDwellSeconds(application))
     val geofenceDwellSeconds: StateFlow<Int> = _geofenceDwellSeconds.asStateFlow()
 
+    // Kullanıcının "burada sessize alma" dediği yerler
+    private val _noSilenceZoneCount = MutableStateFlow(MosqueGeofenceManager.getNoSilenceZones(application).size)
+    val noSilenceZoneCount: StateFlow<Int> = _noSilenceZoneCount.asStateFlow()
+
+    private val _isSavingNoSilenceZone = MutableStateFlow(false)
+    val isSavingNoSilenceZone: StateFlow<Boolean> = _isSavingNoSilenceZone.asStateFlow()
+
     // Konumdan bağımsız: Vakit gelince sessize alma ayarları
     private val _timeSilenceConfig = MutableStateFlow(PrayerTimeSilenceConfig())
     val timeSilenceConfig: StateFlow<PrayerTimeSilenceConfig> = _timeSilenceConfig.asStateFlow()
@@ -125,6 +132,7 @@ class MosqueModeViewModel(
         _isSilenced.value = MosqueGeofenceManager.isDeviceSilenced(context)
         _lastDiagnostic.value = MosqueGeofenceManager.getLastDiagnosticStatus(context)
         _systemStatus.value = MosqueGeofenceManager.getSystemStatus(context)
+        _noSilenceZoneCount.value = MosqueGeofenceManager.getNoSilenceZones(context).size
         viewModelScope.launch {
             refreshTimeSilenceConfig()
         }
@@ -348,6 +356,29 @@ class MosqueModeViewModel(
             }
             _settings.value = updated
         }
+    }
+
+    fun addNoSilenceZoneHere() {
+        if (_isSavingNoSilenceZone.value) return
+        viewModelScope.launch {
+            _isSavingNoSilenceZone.value = true
+            try {
+                val (_, message) = com.example.geofence.SilenceController.neverSilenceHere(
+                    getApplication<Application>(),
+                    showStatusNotification = false
+                )
+                _statusMessage.value = message
+                refreshPermissionStates()
+            } finally {
+                _isSavingNoSilenceZone.value = false
+            }
+        }
+    }
+
+    fun clearNoSilenceZones() {
+        MosqueGeofenceManager.clearNoSilenceZones(getApplication<Application>())
+        _noSilenceZoneCount.value = 0
+        _statusMessage.value = "Hariç tutulan yerler kaldırıldı."
     }
 
     fun toggleMosque(id: Long, isEnabled: Boolean) {

@@ -66,6 +66,15 @@ object MosqueGeofenceManager {
     const val KEY_LAST_MUTED_MOSQUE_ID = "key_last_muted_mosque_id"
     const val KEY_MANUAL_UNMUTE_TIME_MILLIS = "key_manual_unmute_time_millis"
     const val KEY_MANUAL_UNMUTE_MOSQUE_ID = "key_manual_unmute_mosque_id"
+    const val KEY_NO_SILENCE_ZONES = "key_no_silence_zones"
+
+    /** Bundan daha belirsiz bir konumla "camidesiniz" denmez. */
+    const val MAX_INSIDE_ACCURACY_METERS = 50f
+    /** Kullanıcı sesi açtıktan sonra bu süre ve bu çevrede hiçbir cami telefonu yeniden sessize almaz. */
+    const val MANUAL_UNMUTE_HOLD_MILLIS = 90 * 60 * 1000L
+    const val MANUAL_UNMUTE_HOLD_METERS = 300f
+    const val NO_SILENCE_ZONE_METERS = 75f
+    private const val MAX_NO_SILENCE_ZONES = 10
     const val KEY_LEGACY_GEOFENCES_CLEANED_V2 = "legacy_geofences_cleaned_v2"
 
     // Diagnostics keys (real detection results only)
@@ -528,10 +537,11 @@ object MosqueGeofenceManager {
 
     /**
      * Three-state pure location evaluator:
-     * - Unusable: accuracy > 150m, location older than 3 minutes, or in the uncertain band
-     *   between (configuredRadius + min(accuracy, 50m)) and (configuredRadius + accuracy + 50m).
-     * - Inside(mosque): distance <= configuredRadius + min(accuracy, 50m) (closest wins).
-     * - Outside: location is usable AND distance to ALL active mosques > configuredRadius + accuracy + 50m.
+     * - Unusable: accuracy > 150m, location older than 3 minutes, or in the uncertain band.
+     * - Inside(mosque): accuracy <= 50m AND distance <= configuredRadius (closest wins). The location
+     *   error is never added to the radius: that silenced phones in homes near a mosque.
+     * - Outside: distance to ALL active mosques > configuredRadius + accuracy
+     *   (plus a 50m margin when the location is less precise than 50m).
      */
     fun evaluateMosqueLocation(
         location: Location,
@@ -552,8 +562,8 @@ object MosqueGeofenceManager {
             return MosqueLocationMatch.Outside
         }
 
-        val insideEffectiveRadius = configuredRadius + minOf(location.accuracy, 50f)
-        val outsideThreshold = configuredRadius + location.accuracy + 50f
+        val isPrecise = location.accuracy <= MAX_INSIDE_ACCURACY_METERS
+        val outsideThreshold = configuredRadius + location.accuracy + (if (isPrecise) 0f else 50f)
 
         var closestMosque: MosqueEntity? = null
         var minDistance = Float.MAX_VALUE
@@ -567,7 +577,7 @@ object MosqueGeofenceManager {
                 distResults
             )
             val dist = distResults[0]
-            if (dist <= insideEffectiveRadius) {
+            if (isPrecise && dist <= configuredRadius) {
                 if (dist < minDistance) {
                     minDistance = dist
                     closestMosque = mosque
@@ -582,6 +592,123 @@ object MosqueGeofenceManager {
             allClearlyOutside -> MosqueLocationMatch.Outside
             else -> MosqueLocationMatch.Unusable
         }
+    }
+
+    fun getNoSilenceZones(context: Context): List<Pair<Double, Double>> {
+        return try {
+            getPrefs(context).getString(KEY_NO_SILENCE_ZONES, null).orEmpty()
+                .split(";")
+                .mapNotNull { entry ->
+                    val parts = entry.split(",")
+                    val lat = parts.getOrNull(0)?.toDoubleOrNull()
+                    val lon = parts.getOrNull(1)?.toDoubleOrNull()
+                    if (lat != null && lon != null) lat to lon else null
+                }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addNoSilenceZone(context: Context, latitude: Double, longitude: Double) {
+        val others = getNoSilenceZones(context).filter {
+            distanceMeters(it.first, it.second, latitude, longitude) > NO_SILENCE_ZONE_METERS / 2
+        }
+        val zones = (others + (latitude to longitude)).takeLast(MAX_NO_SILENCE_ZONES)
+        getPrefs(context).edit()
+            .putString(KEY_NO_SILENCE_ZONES, zones.joinToString(";") { "${it.first},${it.second}" })
+            .apply()
+    }
+
+    fun clearNoSilenceZones(context: Context) {
+        getPrefs(context).edit().remove(KEY_NO_SILENCE_ZONES).apply()
+    }
+
+    private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
+        val out = FloatArray(1)
+        Location.distanceBetween(lat1, lon1, lat2, lon2, out)
+        return out[0]
+    }
+
+    /** Konum, kullanıcının "burada sessize alma" dediği yere camiden daha yakınsa true. */
+    fun isInNoSilenceZone(context: Context, location: Location, mosque: MosqueEntity): Boolean {
+        val toMosque = distanceMeters(location.latitude, location.longitude, mosque.latitude, mosque.longitude)
+        return getNoSilenceZones(context).any { (lat, lon) ->
+            val toZone = distanceMeters(location.latitude, location.longitude, lat, lon)
+            toZone <= NO_SILENCE_ZONE_METERS && toZone < toMosque
+        }
+    }
+
+    /** Konum bilinmiyorken: caminin çevresinde kullanıcının hariç tuttuğu bir yer var mı? */
+    fun hasNoSilenceZoneNear(context: Context, mosque: MosqueEntity): Boolean {
+        return getNoSilenceZones(context).any { (lat, lon) ->
+            distanceMeters(lat, lon, mosque.latitude, mosque.longitude) <= MANUAL_UNMUTE_HOLD_METERS
+        }
+    }
+
+    /**
+     * Uygulama telefonu sessize almışken ses telefonun kendi tuşlarından açıldıysa bunu
+     * kullanıcının kararı olarak kaydeder.
+     */
+    fun noteUnmuteOutsideApp(context: Context, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        return try {
+            val prefs = getPrefs(context)
+            if (!prefs.getBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, false) || isTempLocationLocked(context)) return false
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
+            recordManualUnmute(context, nowMillis)
+            prefs.edit()
+                .putBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+                .putBoolean(KEY_IS_SILENCED, false)
+                .remove(KEY_ACTIVE_MOSQUE_NAME)
+                .apply()
+            MosqueModeAlarmReceiver.cancelSafetyTimeout(context)
+            dismissMosqueActiveNotification(context)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in noteUnmuteOutsideApp", e)
+            false
+        }
+    }
+
+    /** Kullanıcı sesi yakın zamanda bu caminin çevresinde açtıysa true. */
+    suspend fun isHeldByManualUnmute(
+        context: Context,
+        mosque: MosqueEntity,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val prefs = getPrefs(context)
+        val unmutedAt = prefs.getLong(KEY_MANUAL_UNMUTE_TIME_MILLIS, 0L)
+        if (unmutedAt <= 0L || (nowMillis - unmutedAt) !in 0..MANUAL_UNMUTE_HOLD_MILLIS) return false
+        val heldId = prefs.getLong(KEY_MANUAL_UNMUTE_MOSQUE_ID, -1L)
+        if (heldId == mosque.id) return true
+        val held = AppDatabase.getInstance(context).mosqueDao().getMosqueById(heldId) ?: return false
+        return distanceMeters(held.latitude, held.longitude, mosque.latitude, mosque.longitude) <= MANUAL_UNMUTE_HOLD_METERS
+    }
+
+    /**
+     * Otomatik sessize almadan önceki son denetim. Kullanıcının kararı her zaman önce gelir.
+     */
+    suspend fun mayAutoSilence(
+        context: Context,
+        mosque: MosqueEntity,
+        location: Location?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        noteUnmuteOutsideApp(context, nowMillis)
+        if (isHeldByManualUnmute(context, mosque, nowMillis)) {
+            recordDiagnosticStatus(context, mosque.name, "Sesi siz açtığınız için sessize alınmadı")
+            return false
+        }
+        val excluded = if (location != null) {
+            isInNoSilenceZone(context, location, mosque)
+        } else {
+            hasNoSilenceZoneNear(context, mosque)
+        }
+        if (excluded) {
+            recordDiagnosticStatus(context, mosque.name, "Bu yerde sessize alınmıyor")
+            return false
+        }
+        return true
     }
 
     /**
@@ -907,6 +1034,7 @@ object MosqueGeofenceManager {
 
             // 2. Mosque mode safety timeout
             val prefs = getPrefs(context)
+            noteUnmuteOutsideApp(context, nowMillis)
             val mutedByMosque = prefs.getBoolean(KEY_IS_MUTED_BY_MOSQUE_MODE, false)
             val tempLocked = isTempLocationLocked(context)
             if (mutedByMosque && !tempLocked) {
@@ -1288,13 +1416,31 @@ object MosqueGeofenceManager {
                 manager.createNotificationChannel(channel)
             }
 
-            val modeText = if (vibrateOnly) "Titreşim Modu" else "Sessiz Mod"
+            fun quickAction(requestCode: Int, quickActionName: String): PendingIntent = PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                Intent(context, QuickSilenceBroadcastReceiver::class.java).apply { action = quickActionName },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val modeText = if (vibrateOnly) "Titreşim moduna" else "Sessiz moda"
+            val isLocationLock = mosqueName.startsWith("Konum Kilidi")
             val notification = NotificationCompat.Builder(context, CHANNEL_ID_MOSQUE_MODE)
                 .setSmallIcon(R.drawable.ic_stat_silent)
                 .setColor(ContextCompat.getColor(context, R.color.brand_primary))
                 .setContentTitle("Cami Modu Devrede")
-                .setContentText("$mosqueName içinde olduğunuz tespit edildi. Telefon $modeText'na alındı.")
+                .setContentText("$mosqueName • $modeText alındı.")
                 .setOngoing(true)
+                .addAction(R.drawable.ic_stat_crescent, "Sesi aç", quickAction(7731, QuickSilenceBroadcastReceiver.ACTION_UNMUTE))
+                .apply {
+                    if (!isLocationLock) {
+                        addAction(
+                            R.drawable.ic_stat_silent,
+                            "Burada sessize alma",
+                            quickAction(7732, QuickSilenceBroadcastReceiver.ACTION_NEVER_SILENCE_HERE)
+                        )
+                    }
+                }
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
 

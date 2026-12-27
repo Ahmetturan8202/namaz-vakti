@@ -165,6 +165,7 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
                         Log.d(TAG, "45-minute safety timeout reached for $prayerName. Restoring sound if muted by app.")
 
                         MosqueGeofenceManager.clearInsideMosqueIds(context)
+                        MosqueGeofenceManager.noteUnmuteOutsideApp(context)
                         if (!MosqueGeofenceManager.isTempLocationLocked(context)) {
                             MosqueGeofenceManager.restoreDeviceSound(
                                 context = context,
@@ -224,6 +225,7 @@ class MosqueModeAlarmReceiver : BroadcastReceiver() {
                 when (val match = MosqueGeofenceManager.evaluateMosqueLocation(location, mosques, configuredRadius)) {
                     is MosqueGeofenceManager.MosqueLocationMatch.Inside -> {
                         val matchedMosque = match.mosque
+                        if (!MosqueGeofenceManager.mayAutoSilence(context, matchedMosque, location)) return
                         Log.d(TAG, "User already inside ${matchedMosque.name} 20m before prayer. Silencing phone directly.")
                         MosqueGeofenceManager.addInsideMosqueId(context, "mosque_${matchedMosque.id}")
                         MosqueGeofenceManager.silenceDevice(

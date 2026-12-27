@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
+import com.example.data.local.entity.MosqueEntity
 import com.example.widget.WidgetUpdateHelper
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
@@ -50,6 +51,26 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             val mosqueIds = requestIds.filter { it != MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
             val hasTempExit = requestIds.any { it == MosqueGeofenceManager.GEOFENCE_ID_TEMP_LOCATION }
             return mosqueIds to hasTempExit
+        }
+
+        /** Konum kesinse yalnızca konuma, belirsizse yalnızca bekleme (DWELL) olayına güvenir. */
+        internal fun resolveGeofenceTarget(
+            location: Location?,
+            triggered: MosqueEntity,
+            activeMosques: List<MosqueEntity>,
+            configuredRadius: Float,
+            isDwell: Boolean,
+            nowMillis: Long = System.currentTimeMillis()
+        ): MosqueEntity? {
+            val match = location?.let {
+                MosqueGeofenceManager.evaluateMosqueLocation(it, activeMosques, configuredRadius, nowMillis)
+            }
+            if (match is MosqueGeofenceManager.MosqueLocationMatch.Inside) return match.mosque
+            val isPreciseFix = location != null &&
+                location.accuracy <= MosqueGeofenceManager.MAX_INSIDE_ACCURACY_METERS &&
+                Math.abs(nowMillis - location.time) <= 3 * 60 * 1000L
+            if (match is MosqueGeofenceManager.MosqueLocationMatch.Outside || isPreciseFix) return null
+            return triggered.takeIf { isDwell }
         }
 
         internal fun isDebugSimulationAllowed(action: String?, isDebugBuild: Boolean = BuildConfig.DEBUG): Boolean {
@@ -154,7 +175,6 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
                 when (transitionType) {
                     Geofence.GEOFENCE_TRANSITION_ENTER, Geofence.GEOFENCE_TRANSITION_DWELL -> {
-                        var firstResolvedName = "Cami"
                         var firstResolvedId: Long? = null
 
                         for (geofence in triggeringGeofences) {
@@ -166,21 +186,24 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                             val mId = reqId.substringAfter("mosque_").toLongOrNull()
                             if (mId != null && firstResolvedId == null) {
                                 firstResolvedId = mId
-                                val nameFromDb = db.mosqueDao().getMosqueById(mId)?.name
-                                if (!nameFromDb.isNullOrBlank()) {
-                                    firstResolvedName = nameFromDb
-                                }
                             }
                         }
 
-                        Log.d(TAG, "Geofence ENTER/DWELL: $firstResolvedName (id=$firstResolvedId)")
+                        Log.d(TAG, "Geofence ENTER/DWELL: id=$firstResolvedId")
 
-                        handleGeofenceEnterOrDwell(
+                        val confirmed = confirmGeofenceEvent(
                             context = context,
-                            mosqueName = firstResolvedName,
                             mosqueId = firstResolvedId,
-                            isSimulation = false
+                            isDwell = transitionType == Geofence.GEOFENCE_TRANSITION_DWELL
                         )
+                        if (confirmed != null) {
+                            handleGeofenceEnterOrDwell(
+                                context = context,
+                                mosqueName = confirmed.name,
+                                mosqueId = confirmed.id,
+                                isSimulation = false
+                            )
+                        }
                     }
 
                     Geofence.GEOFENCE_TRANSITION_EXIT -> {
@@ -252,6 +275,33 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             Log.e(TAG, "Error showing wakeup test notification", e)
         }
+    }
+
+    /**
+     * Çit olayını taze konumla doğrular; sessize alınacak camiyi, alınmayacaksa null döndürür.
+     * Konum alınamazsa yalnızca bekleme (DWELL) olayına güvenilir.
+     */
+    private suspend fun confirmGeofenceEvent(context: Context, mosqueId: Long?, isDwell: Boolean): MosqueEntity? {
+        val db = AppDatabase.getInstance(context)
+        if (db.alarmSettingsDao().getSettings()?.mosqueModeEnabled == false) return null
+        val triggered = mosqueId?.let { db.mosqueDao().getMosqueById(it) } ?: return null
+        if (!isCurrentTimeNearPrayerWindow(context)) {
+            MosqueGeofenceManager.recordDiagnosticStatus(context, triggered.name, "Vakit dışı")
+            return null
+        }
+        val location = MosqueGeofenceManager.getCurrentLocationWithFallback(context)
+        val target = resolveGeofenceTarget(
+            location = location,
+            triggered = triggered,
+            activeMosques = db.mosqueDao().getActiveMosques(),
+            configuredRadius = MosqueGeofenceManager.getGeofenceRadius(context),
+            isDwell = isDwell
+        )
+        if (target == null) {
+            MosqueGeofenceManager.recordDiagnosticStatus(context, triggered.name, "Cami alanında değilsiniz")
+            return null
+        }
+        return target.takeIf { MosqueGeofenceManager.mayAutoSilence(context, it, location) }
     }
 
     /**
@@ -412,6 +462,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     MosqueGeofenceManager.addInsideMosqueId(context, "mosque_${matchedMosque.id}")
                     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     if (audioManager?.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        if (!MosqueGeofenceManager.mayAutoSilence(context, matchedMosque, location)) return
                         handleGeofenceEnterOrDwell(
                             context = context,
                             mosqueName = matchedMosque.name,
@@ -425,7 +476,9 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 is MosqueGeofenceManager.MosqueLocationMatch.Outside -> {
                     Log.d(TAG, "Fallback location check: Clearly outside all registered mosques.")
                     val insideIds = MosqueGeofenceManager.getInsideMosqueIds(context)
-                    if (insideIds.isNotEmpty()) {
+                    val mutedByMosque = MosqueGeofenceManager.getPrefs(context)
+                        .getBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+                    if (insideIds.isNotEmpty() || mutedByMosque) {
                         MosqueGeofenceManager.clearInsideMosqueIds(context)
                         if (!MosqueGeofenceManager.isTempLocationLocked(context)) {
                             handleGeofenceExit(context, "Cami")

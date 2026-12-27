@@ -77,6 +77,7 @@ object SilenceController {
 
     private const val STATUS_NOTIFICATION_TIMEOUT_MS = 10_000L
     private const val LOCATION_FETCH_TIMEOUT_MS = 4_000L
+    private const val NEVER_HERE_LOCATION_TIMEOUT_MS = 6_000L
     private const val REQUEST_CODE_DND_SETTINGS = 8821
     private const val REQUEST_CODE_OPEN_APP = 8822
     private const val REQUEST_CODE_BG_LOCATION_SETTINGS = 8823
@@ -410,6 +411,37 @@ object SilenceController {
             restoredMode = restoredMode,
             message = message
         )
+    }
+
+    /**
+     * Sesi açar ve bulunulan yeri (örneğin camiye yakın bir ev) Cami Modu'ndan hariç tutar.
+     * Kullanıcıya gösterilecek sonucu döndürür.
+     */
+    suspend fun neverSilenceHere(
+        context: Context,
+        showStatusNotification: Boolean = true
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        if (isSilencedOrLocked(appContext) ||
+            MosqueGeofenceManager.getPrefs(appContext).getBoolean(MosqueGeofenceManager.KEY_IS_MUTED_BY_MOSQUE_MODE, false)
+        ) {
+            unmute(appContext, reason = "Bu yer hariç tutuldu", showStatusNotification = false)
+        }
+        val location = fetchLocationWithShortTimeout(appContext, NEVER_HERE_LOCATION_TIMEOUT_MS)
+        val saved = location != null && location.hasAccuracy() &&
+            location.accuracy <= MosqueGeofenceManager.MAX_INSIDE_ACCURACY_METERS
+        if (saved && location != null) {
+            MosqueGeofenceManager.addNoSilenceZone(appContext, location.latitude, location.longitude)
+        }
+        val message = if (saved) {
+            "Cami Modu burada telefonu artık sessize almayacak."
+        } else {
+            "Konum net alınamadı, yer kaydedilmedi. Cami Modu ekranından yeniden deneyin."
+        }
+        if (showStatusNotification) {
+            showStatusNotification(appContext, if (saved) "Bu yer kaydedildi" else "Yer kaydedilemedi", message)
+        }
+        saved to message
     }
 
     private fun applyRingerModeSafely(audioManager: AudioManager?, desiredMode: Int): Int {

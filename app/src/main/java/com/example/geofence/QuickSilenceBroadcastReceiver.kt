@@ -19,6 +19,7 @@ class QuickSilenceBroadcastReceiver : BroadcastReceiver() {
         private const val TAG = "QuickSilenceReceiver"
         const val ACTION_SILENCE_UNTIL_EXIT = "com.example.geofence.ACTION_SILENCE_UNTIL_EXIT"
         const val ACTION_UNMUTE = "com.example.geofence.ACTION_UNMUTE"
+        const val ACTION_NEVER_SILENCE_HERE = "com.example.geofence.ACTION_NEVER_SILENCE_HERE"
         const val ACTION_TOGGLE_SILENCE = "com.example.geofence.ACTION_TOGGLE_SILENCE"
     }
 
@@ -32,6 +33,7 @@ class QuickSilenceBroadcastReceiver : BroadcastReceiver() {
                 when (action) {
                     ACTION_SILENCE_UNTIL_EXIT -> SilenceController.silence(context)
                     ACTION_UNMUTE -> SilenceController.unmute(context)
+                    ACTION_NEVER_SILENCE_HERE -> SilenceController.neverSilenceHere(context)
                     ACTION_TOGGLE_SILENCE -> SilenceController.toggle(context)
                 }
             } catch (e: Exception) {

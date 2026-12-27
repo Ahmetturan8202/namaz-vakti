@@ -413,6 +413,17 @@ object FeatureTourCatalog {
             targetKey = "quran_mode_hifz",
             coachMarkTitle = "Hafızlık Sayfaları",
             coachMarkMessage = "Hizip ve secde yerlerini sayfanın dış kenarındaki etiketlerden görebilirsiniz."
+        ),
+        // v118 — Cami Modu evde sessize almasın
+        FeatureTourEntry(
+            id = "mosque_no_silence_v118",
+            versionCode = 118,
+            title = "Cami Modu Düzeltildi",
+            description = "Camiye yakın evlerde telefon artık yanlışlıkla sessize alınmıyor. Sesi açtığınızda da yeniden kısılmıyor. İsterseniz evinizi tamamen hariç tutabilirsiniz.",
+            targetScreen = FeatureTourTargetScreen.MOSQUE,
+            targetKey = ANCHOR_MOSQUE_CARD,
+            coachMarkTitle = "Cami Modu",
+            coachMarkMessage = "Evdeyken Cami Modu ekranında \"Bulunduğum Yerde Sessize Alma\" düğmesine bir kez dokunun."
         )
     )
 
