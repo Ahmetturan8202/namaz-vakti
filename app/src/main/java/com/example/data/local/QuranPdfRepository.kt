@@ -46,6 +46,10 @@ class QuranPdfRepository(context: Context) : Closeable {
     private var cachedWidthPx: Int = 0
     private var cachedNightMode: Boolean = false
 
+    /** Hafızlık görünümü: müşabih ayet parçaları sayfa üzerinde renklendirilir. */
+    @Volatile
+    var hifzColorsEnabled: Boolean = false
+
     // Bellek sınırı: JVM maxMemory'nin 1/8'i (byte cinsinden)
     private val maxCacheBytes: Int = run {
         val maxMem = Runtime.getRuntime().maxMemory().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -87,17 +91,22 @@ class QuranPdfRepository(context: Context) : Closeable {
         }
     }
 
-    private fun cacheKey(mushafPage: Int, widthPx: Int, nightMode: Boolean): String {
-        return "${mushafPage}_${widthPx}_${if (nightMode) "n" else "l"}"
+    private fun cacheKey(mushafPage: Int, widthPx: Int, nightMode: Boolean, hifzColors: Boolean): String {
+        return "${mushafPage}_${widthPx}_${if (nightMode) "n" else "l"}${if (hifzColors) "h" else ""}"
     }
 
     /**
      * Önbellekte hazır olan bitmap'i senkron ve kilitlenmeden döner.
      * Sayfa kıvrılma sürüklemesi sırasında 60fps için yeniden render yapmadan kullanılır.
      */
-    fun getCachedPage(mushafPage: Int, targetWidthPx: Int, nightMode: Boolean = false): Bitmap? {
+    fun getCachedPage(
+        mushafPage: Int,
+        targetWidthPx: Int,
+        nightMode: Boolean = false,
+        hifzColors: Boolean = hifzColorsEnabled
+    ): Bitmap? {
         val clampedWidth = normalizeWidth(targetWidthPx)
-        val key = cacheKey(mushafPage, clampedWidth, nightMode)
+        val key = cacheKey(mushafPage, clampedWidth, nightMode, hifzColors)
         val bmp = bitmapCache.get(key)
         return if (bmp != null && !bmp.isRecycled) bmp else null
     }
@@ -173,13 +182,14 @@ class QuranPdfRepository(context: Context) : Closeable {
     ): Bitmap? {
         val safePage = mushafPage.coerceIn(QuranPdfPageMapper.MIN_MUSHAF_PAGE, QuranPdfPageMapper.TOTAL_MUSHAF_PAGES)
         val clampedWidth = normalizeWidth(targetWidthPx)
+        val hifzColors = hifzColorsEnabled
 
         // Hızlı bellek kontrolü
-        getCachedPage(safePage, clampedWidth, nightMode)?.let { return it }
+        getCachedPage(safePage, clampedWidth, nightMode, hifzColors)?.let { return it }
 
         return withContext(pdfDispatcher) {
             // Başka bir coroutine biz beklerken çizmiş olabilir
-            getCachedPage(safePage, clampedWidth, nightMode)?.let { return@withContext it }
+            getCachedPage(safePage, clampedWidth, nightMode, hifzColors)?.let { return@withContext it }
 
             val existingRenderer = pdfRenderer
             val initResult = if (existingRenderer == null) ensureInitializedOnPdfThread() else Result.success(existingRenderer.pageCount)
@@ -204,13 +214,9 @@ class QuranPdfRepository(context: Context) : Closeable {
 
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-                    val finalBitmap = if (nightMode) {
-                        applyNightModeInvert(bitmap)
-                    } else {
-                        tintPaperWarmCream(bitmap)
-                    }
+                    val finalBitmap = finishPage(bitmap, safePage, nightMode, hifzColors)
 
-                    bitmapCache.put(cacheKey(safePage, clampedWidth, nightMode), finalBitmap)
+                    bitmapCache.put(cacheKey(safePage, clampedWidth, nightMode, hifzColors), finalBitmap)
                     finalBitmap
                 }
             } catch (e: OutOfMemoryError) {
@@ -236,10 +242,12 @@ class QuranPdfRepository(context: Context) : Closeable {
             mushafPage - 2
         ).filter { it in QuranPdfPageMapper.MIN_MUSHAF_PAGE..QuranPdfPageMapper.TOTAL_MUSHAF_PAGES }
 
+        val hifzColors = hifzColorsEnabled
+
         prefetchScope.launch {
             for (page in candidates) {
-                if (getCachedPage(page, clampedWidth, nightMode) == null) {
-                    renderPageInternalOnPdfThread(page, clampedWidth, nightMode)
+                if (getCachedPage(page, clampedWidth, nightMode, hifzColors) == null) {
+                    renderPageInternalOnPdfThread(page, clampedWidth, nightMode, hifzColors)
                 }
             }
         }
@@ -264,9 +272,10 @@ class QuranPdfRepository(context: Context) : Closeable {
     private fun renderPageInternalOnPdfThread(
         mushafPage: Int,
         clampedWidth: Int,
-        nightMode: Boolean
+        nightMode: Boolean,
+        hifzColors: Boolean
     ): Bitmap? {
-        getCachedPage(mushafPage, clampedWidth, nightMode)?.let { return it }
+        getCachedPage(mushafPage, clampedWidth, nightMode, hifzColors)?.let { return it }
         if (pdfRenderer == null) {
             if (ensureInitializedOnPdfThread().isFailure) return null
         }
@@ -282,14 +291,29 @@ class QuranPdfRepository(context: Context) : Closeable {
                 val bitmap = Bitmap.createBitmap(renderW, renderH, Bitmap.Config.ARGB_8888)
                 Canvas(bitmap).drawColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                val finalBitmap = if (nightMode) applyNightModeInvert(bitmap) else tintPaperWarmCream(bitmap)
-                bitmapCache.put(cacheKey(mushafPage, clampedWidth, nightMode), finalBitmap)
+                val finalBitmap = finishPage(bitmap, mushafPage, nightMode, hifzColors)
+                bitmapCache.put(cacheKey(mushafPage, clampedWidth, nightMode, hifzColors), finalBitmap)
                 finalBitmap
             }
         } catch (e: Throwable) {
             Log.w(TAG, "Prefetch render failed for page $mushafPage", e)
             null
         }
+    }
+
+    /** Kağıt tonunu / gece modunu uygular; hafızlık görünümünde müşabih yerleri renklendirir. */
+    private fun finishPage(
+        rendered: Bitmap,
+        mushafPage: Int,
+        nightMode: Boolean,
+        hifzColors: Boolean
+    ): Bitmap {
+        val page = if (nightMode) applyNightModeInvert(rendered) else tintPaperWarmCream(rendered)
+        if (hifzColors) {
+            val regions = MusabihRepository.load(appContext).regionsByPage[mushafPage].orEmpty()
+            MusabihRepository.drawHighlights(Canvas(page), regions, page.width, page.height, nightMode)
+        }
+        return page
     }
 
     /**

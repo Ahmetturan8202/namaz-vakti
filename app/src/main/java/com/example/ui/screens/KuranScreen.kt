@@ -94,9 +94,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.HatimLogic
 import com.example.data.local.HatimRepository
+import com.example.data.local.MusabihRepository
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.ui.kuran.MushafPageCurlView
+import com.example.ui.kuran.MusabihBottomSheet
 import com.example.ui.kuran.PageCurlController
 import com.example.ui.kuran.PageCurlSoundPlayer
 import com.example.ui.kuran.QuranBookmarksBottomSheet
@@ -156,6 +158,7 @@ fun KuranScreen(
     val pageTurnEffect by viewModel.pageTurnEffect.collectAsState()
     val isTurnSoundEnabled by viewModel.isTurnSoundEnabled.collectAsState()
     val nightMode by viewModel.nightMode.collectAsState()
+    val hifzColors by viewModel.hifzColors.collectAsState()
     val textFontSizeSp by viewModel.textFontSizeSp.collectAsState()
     val textLineHeight by viewModel.textLineHeight.collectAsState()
     val textFontOption by viewModel.textFontOption.collectAsState()
@@ -225,6 +228,20 @@ fun KuranScreen(
     var showIndexSheet by remember { mutableStateOf(false) }
     var showBookmarksSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var tappedMusabih by remember { mutableStateOf<List<MusabihRepository.Region>>(emptyList()) }
+
+    // Hafızlık görünümünde renkli bir yere dokunulduysa benzer ayetleri açar
+    fun handlePageTap(page: Int, tap: Offset, width: Int, height: Int, zoom: Float, pan: Offset): Boolean {
+        if (!viewModel.hifzColors.value) return false
+        val point = MusabihRepository.screenToPage(
+            tap.x, tap.y, width.toFloat(), height.toFloat(), zoom, pan.x, pan.y
+        ) ?: return false
+        val hits = MusabihRepository.regionsAt(MusabihRepository.load(context), page, point.first, point.second)
+        if (hits.isEmpty()) return false
+        view.performExpressiveTick()
+        tappedMusabih = hits
+        return true
+    }
 
     val anySheetOpen = showSettingsSheet || showIndexSheet || showBookmarksSheet
     BackHandler(enabled = anySheetOpen) {
@@ -285,7 +302,10 @@ fun KuranScreen(
                             onPageChanged = { newPage -> viewModel.onPageChanged(newPage) },
                             onToggleControls = { showControls = !showControls },
                             onPlayTurnSound = { if (isTurnSoundEnabled) soundPlayer.play() },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            onPageTap = { tap, viewSize, zoom, pan ->
+                                handlePageTap(currentPage, tap, viewSize.width, viewSize.height, zoom, pan)
+                            }
                         )
                     } else {
                         // Düz Kaydırma (rotationY YOK) + zoomlu PDF sayfası
@@ -301,7 +321,11 @@ fun KuranScreen(
                                 pageNumber = pageIndex,
                                 targetWidthPx = targetRenderWidthPx,
                                 nightMode = nightMode,
+                                hifzColors = hifzColors,
                                 viewModel = viewModel,
+                                onPageTap = { tap, width, height, zoom, pan ->
+                                    handlePageTap(pageIndex, tap, width, height, zoom, pan)
+                                },
                                 onToggleControls = { showControls = !showControls }
                             )
                         }
@@ -504,12 +528,23 @@ fun KuranScreen(
                         ) {
                             ModeTogglePill(
                                 label = "Mushaf",
-                                selected = readerMode == QuranReaderMode.MUSHAF,
+                                selected = readerMode == QuranReaderMode.MUSHAF && !hifzColors,
                                 onClick = {
                                     view.performExpressiveTick()
+                                    viewModel.setHifzColors(false)
                                     viewModel.setReaderMode(QuranReaderMode.MUSHAF)
                                 },
                                 testTag = "quran_mode_mushaf"
+                            )
+                            ModeTogglePill(
+                                label = "Hafızlık",
+                                selected = readerMode == QuranReaderMode.MUSHAF && hifzColors,
+                                onClick = {
+                                    view.performExpressiveTick()
+                                    viewModel.setHifzColors(true)
+                                    viewModel.setReaderMode(QuranReaderMode.MUSHAF)
+                                },
+                                testTag = "quran_mode_hifz"
                             )
                             ModeTogglePill(
                                 label = "Metin",
@@ -519,6 +554,17 @@ fun KuranScreen(
                                     viewModel.setReaderMode(QuranReaderMode.TEXT)
                                 },
                                 testTag = "quran_mode_text"
+                            )
+                        }
+                    }
+
+                    if (readerMode == QuranReaderMode.MUSHAF && hifzColors) {
+                        LiquidGlassSurface(shape = CircleShape, shadowElevation = 6.dp) {
+                            Text(
+                                text = "Renkli yere dokunun, benzer ayetleri görün",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -696,6 +742,21 @@ fun KuranScreen(
         )
     }
 
+    if (tappedMusabih.isNotEmpty()) {
+        MusabihBottomSheet(
+            data = MusabihRepository.load(context),
+            tapped = tappedMusabih,
+            currentPage = currentPage,
+            nightMode = nightMode,
+            pdfRepository = viewModel.pdfRepository,
+            onDismiss = { tappedMusabih = emptyList() },
+            onOpenPage = { page ->
+                tappedMusabih = emptyList()
+                jumpToPage(page)
+            }
+        )
+    }
+
     if (showSettingsSheet) {
         QuranSettingsBottomSheet(
             pageTurnEffect = pageTurnEffect,
@@ -758,16 +819,18 @@ private fun PdfSlidePageItem(
     pageNumber: Int,
     targetWidthPx: Int,
     nightMode: Boolean,
+    hifzColors: Boolean,
     viewModel: QuranViewModel,
+    onPageTap: (tap: Offset, width: Int, height: Int, zoom: Float, pan: Offset) -> Boolean,
     onToggleControls: () -> Unit
 ) {
-    var bitmap by remember(pageNumber, targetWidthPx, nightMode) {
+    var bitmap by remember(pageNumber, targetWidthPx, nightMode, hifzColors) {
         mutableStateOf<Bitmap?>(viewModel.pdfRepository.getCachedPage(pageNumber, targetWidthPx, nightMode))
     }
     var zoomScale by remember(pageNumber) { mutableFloatStateOf(1f) }
     var panOffset by remember(pageNumber) { mutableStateOf(Offset.Zero) }
 
-    LaunchedEffect(pageNumber, targetWidthPx, nightMode) {
+    LaunchedEffect(pageNumber, targetWidthPx, nightMode, hifzColors) {
         if (bitmap == null) {
             bitmap = viewModel.pdfRepository.renderPage(pageNumber, targetWidthPx, nightMode)
         }
@@ -787,7 +850,9 @@ private fun PdfSlidePageItem(
                             zoomScale = 2.2f
                         }
                     },
-                    onTap = { onToggleControls() }
+                    onTap = { tap ->
+                        if (!onPageTap(tap, size.width, size.height, zoomScale, panOffset)) onToggleControls()
+                    }
                 )
             }
             .pointerInput(pageNumber) {

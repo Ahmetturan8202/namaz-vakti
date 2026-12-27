@@ -92,7 +92,8 @@ fun MushafPageCurlView(
     onPageChanged: (Int) -> Unit,
     onToggleControls: () -> Unit,
     onPlayTurnSound: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPageTap: (tap: Offset, viewSize: IntSize, zoom: Float, pan: Offset) -> Boolean = { _, _, _, _ -> false }
 ) {
     val scope = rememberCoroutineScope()
     val viewConfig = LocalViewConfiguration.current
@@ -105,6 +106,7 @@ fun MushafPageCurlView(
     val latestCurrentPage by rememberUpdatedState(currentPage)
     val latestOnPageChanged by rememberUpdatedState(onPageChanged)
     val latestOnPlaySound by rememberUpdatedState(onPlayTurnSound)
+    val latestOnPageTap by rememberUpdatedState(onPageTap)
 
     // Yakınlaştırma / kaydırma (1x - 3x)
     var zoomScale by remember(currentPage) { mutableFloatStateOf(1f) }
@@ -210,7 +212,7 @@ fun MushafPageCurlView(
                     },
                     onTap = { tapOffset ->
                         if (zoomScale > 1.05f) {
-                            onToggleControls()
+                            if (!latestOnPageTap(tapOffset, size, zoomScale, panOffset)) onToggleControls()
                         } else {
                             val edgeDir = PageCurlMath.resolveEdgeTap(
                                 tapX = tapOffset.x,
@@ -219,7 +221,9 @@ fun MushafPageCurlView(
                                 canGoPrev = latestCanGoPrev
                             )
                             when (edgeDir) {
-                                CurlTurnDirection.NONE -> onToggleControls()
+                                CurlTurnDirection.NONE -> {
+                                    if (!latestOnPageTap(tapOffset, size, zoomScale, panOffset)) onToggleControls()
+                                }
                                 else -> {
                                     touchYFraction = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
                                     launchCurlAnimation(edgeDir, fromProgress = 0.02f, complete = true)

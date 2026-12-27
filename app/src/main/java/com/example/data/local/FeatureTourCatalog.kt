@@ -24,7 +24,8 @@ enum class FeatureTourTargetScreen {
     DAY_TIMELINE,
     EXTRA_CITIES,
     BADGES,
-    WEEKLY_SUMMARY
+    WEEKLY_SUMMARY,
+    QURAN_HIFZ
 }
 
 data class FeatureTourEntry(
@@ -379,6 +380,17 @@ object FeatureTourCatalog {
             targetKey = "discover_card_weekly_summary",
             coachMarkTitle = "Haftalık Özet",
             coachMarkMessage = "Keşfet sekmesinden haftalık gelişiminizi görebilir ve Pazar akşamı bildirimini yönetebilirsiniz."
+        ),
+        // v115 — Hafızlık Kur'an'ı
+        FeatureTourEntry(
+            id = "hifz_colors_v115",
+            versionCode = 115,
+            title = "Hafızlık Kur'an'ı",
+            description = "Mushaf sayfasında birbirine benzeyen (müşabih) ayetler renkli. Renkli yere dokunun, benzerlerini mushaftaki yeriyle görün.",
+            targetScreen = FeatureTourTargetScreen.QURAN_HIFZ,
+            targetKey = "quran_mode_hifz",
+            coachMarkTitle = "Hafızlık Kur'an'ı",
+            coachMarkMessage = "Kur'an ekranının üstünden Mushaf, Hafızlık ve Metin arasında geçebilirsiniz."
         )
     )
 

@@ -553,6 +553,10 @@ fun MainScreen(
                 closeAllOverlays()
                 pushOverlay(OverlayRoute.BADGES)
             }
+            FeatureTourTargetScreen.QURAN_HIFZ -> {
+                closeAllOverlays()
+                context.startActivity(Intent(context, KuranActivity::class.java))
+            }
             FeatureTourTargetScreen.WEEKLY_SUMMARY -> {
                 closeAllOverlays()
                 pushOverlay(OverlayRoute.WEEKLY_SUMMARY)

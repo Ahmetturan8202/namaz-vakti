@@ -67,6 +67,7 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         const val PREF_KEY_TEXT_LINE_HEIGHT = "text_line_height"
         const val PREF_KEY_TEXT_FONT_FAMILY = "text_font_family"
         const val PREF_KEY_NIGHT_MODE = "night_mode"
+        const val PREF_KEY_HIFZ_COLORS = "hifz_colors"
     }
 
     private val initialStoredPage = QuranPdfPageMapper.normalizeSavedPage(
@@ -134,6 +135,12 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
     private val _nightMode = MutableStateFlow(prefs.getBoolean(PREF_KEY_NIGHT_MODE, false))
     val nightMode: StateFlow<Boolean> = _nightMode.asStateFlow()
 
+    // Hafızlık görünümü (müşabih ayetler renkli)
+    private val _hifzColors = MutableStateFlow(
+        prefs.getBoolean(PREF_KEY_HIFZ_COLORS, true).also { pdfRepository.hifzColorsEnabled = it }
+    )
+    val hifzColors: StateFlow<Boolean> = _hifzColors.asStateFlow()
+
     // PDF sayfa render durumu (sürükleme sırasında yeniden çizim yapmadan hazır bitmap)
     private val _curlBitmaps = MutableStateFlow(QuranCurlBitmaps())
     val curlBitmaps: StateFlow<QuranCurlBitmaps> = _curlBitmaps.asStateFlow()
@@ -194,6 +201,9 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
             QuranTextFontOption.SERIF
         }
         _nightMode.value = prefs.getBoolean(PREF_KEY_NIGHT_MODE, false)
+        val restoredHifz = prefs.getBoolean(PREF_KEY_HIFZ_COLORS, true)
+        pdfRepository.hifzColorsEnabled = restoredHifz
+        _hifzColors.value = restoredHifz
 
         val prefPage = QuranPdfPageMapper.normalizeSavedPage(prefs.getInt(PREF_KEY_LAST_PAGE, 0))
         viewModelScope.launch {
@@ -386,6 +396,16 @@ class QuranViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean(PREF_KEY_NIGHT_MODE, enabled).apply()
         if (_readerMode.value == QuranReaderMode.MUSHAF) {
             refreshCurlBitmaps(_currentPage.value, activeRenderWidthPx, enabled)
+        }
+    }
+
+    fun setHifzColors(enabled: Boolean) {
+        if (_hifzColors.value == enabled) return
+        pdfRepository.hifzColorsEnabled = enabled
+        _hifzColors.value = enabled
+        prefs.edit().putBoolean(PREF_KEY_HIFZ_COLORS, enabled).apply()
+        if (_readerMode.value == QuranReaderMode.MUSHAF) {
+            refreshCurlBitmaps(_currentPage.value, activeRenderWidthPx, _nightMode.value)
         }
     }
 
