@@ -51,6 +51,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.example.widget.HomeCardPinner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -612,21 +621,63 @@ fun WidgetQuickSilenceGuideDialog(
                 tint = MaterialTheme.colorScheme.primary
             )
         },
-        title = { Text("Widget ile Hızlı Sessize Alma") },
+        title = { Text("Ana Ekran Kartları") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)) {
+            val context = LocalContext.current
+            val canPin = remember { HomeCardPinner.isSupported(context) }
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.SpaceXS)
+            ) {
                 Text(
-                    text = "1. Telefon ana ekranında boş bir alana uzun basın ve 'Widget'lar' menüsünü açın.",
+                    text = if (canPin) {
+                        "Eklemek istediğiniz karta dokunun. Boyutunu değiştirmek için ana ekranda karta uzun basıp kenarından çekin."
+                    } else {
+                        "Ana ekranda boş bir yere uzun basın, widget bölümünden Namaz Vakti'ni bulup kartı ekrana sürükleyin."
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Text(
-                    text = "2. Namaz Vakti altındaki 'Hızlı Sessiz' veya 'Mini Sessiz' widget'ını ana ekrana sürükleyin.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = "3. Widget'taki düğmeye dokunarak uygulamayı açmadan telefonunuzu anında sessize alabilirsiniz.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                HomeCardPinner.cards.forEach { card ->
+                    Surface(
+                        onClick = {
+                            if (!HomeCardPinner.pin(context, card)) {
+                                Toast.makeText(
+                                    context,
+                                    "Telefonunuz buradan eklemeye izin vermiyor. Ana ekrana uzun basıp widget bölümünden ekleyin.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        enabled = canPin,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().testTag("pin_card_${card.provider.simpleName}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(card.preview),
+                                contentDescription = null,
+                                modifier = Modifier.width(84.dp).height(44.dp)
+                            )
+                            Text(
+                                text = stringResource(card.name),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (canPin) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = "Ana ekrana ekle",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

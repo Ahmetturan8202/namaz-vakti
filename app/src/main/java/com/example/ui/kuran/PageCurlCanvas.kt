@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.Alignment
@@ -46,14 +47,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Alt bar butonlarından veya kenar dokunuşlarından gerçek kıvrılma animasyonu tetiklemek için.
@@ -79,6 +81,8 @@ class PageCurlController {
  * RTL Mushaf kuralı:
  * - Sonraki sayfa (`page + 1`): SOL kenardan SAĞA sürükle.
  * - Önceki sayfa (`page - 1`): SAĞ kenardan SOLA sürükle.
+ *
+ * Tutuş yeri: alttan tutulursa alt köşe, üstten tutulursa üst köşe, ortadan tutulursa kenar düz çevrilir.
  */
 @Composable
 fun MushafPageCurlView(
@@ -107,6 +111,9 @@ fun MushafPageCurlView(
     val latestOnPageChanged by rememberUpdatedState(onPageChanged)
     val latestOnPlaySound by rememberUpdatedState(onPlayTurnSound)
     val latestOnPageTap by rememberUpdatedState(onPageTap)
+    val latestBitmap by rememberUpdatedState(currentBitmap)
+    fun paperIn(viewW: Float, viewH: Float): PageCurlMath.Paper =
+        PageCurlMath.paperRect(viewW, viewH, latestBitmap?.width ?: 0, latestBitmap?.height ?: 0)
 
     // Yakınlaştırma / kaydırma (1x - 3x)
     var zoomScale by remember(currentPage) { mutableFloatStateOf(1f) }
@@ -114,9 +121,12 @@ fun MushafPageCurlView(
     val latestZoomScale by rememberUpdatedState(zoomScale)
 
     // Kıvrılma animasyon durumu
-    val curlProgress = remember { Animatable(0f) }
+    // Yaprak kenarının aldığı yol: 0 = düz, PageCurlMath.FULL_TURN = tamamen çevrildi
+    val curlTravel = remember { Animatable(0f) }
     var activeDirection by remember { mutableStateOf(CurlTurnDirection.NONE) }
-    var touchYFraction by remember { mutableFloatStateOf(0.55f) }
+    var grip by remember { mutableStateOf(CurlGrip.BOTTOM) }
+    var gripYFraction by remember { mutableFloatStateOf(1f) }
+    var curlLift by remember { mutableFloatStateOf(0f) }
     var isAnimating by remember { mutableStateOf(false) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -125,7 +135,7 @@ fun MushafPageCurlView(
     val backPaperTintInt = if (nightMode) 0xE6221D18.toInt() else 0xEEF3E9D8.toInt()
     val spineShadowColor = if (nightMode) 0x66000000 else 0x26000000
 
-    fun launchCurlAnimation(direction: CurlTurnDirection, fromProgress: Float, complete: Boolean) {
+    fun launchCurlAnimation(direction: CurlTurnDirection, fromTravel: Float, complete: Boolean) {
         if (direction == CurlTurnDirection.NONE || isAnimating) return
         if (direction == CurlTurnDirection.NEXT && !latestCanGoNext) return
         if (direction == CurlTurnDirection.PREV && !latestCanGoPrev) return
@@ -138,10 +148,13 @@ fun MushafPageCurlView(
         scope.launch {
             try {
                 if (complete) {
-                    curlProgress.snapTo(fromProgress.coerceIn(0f, 1f))
-                    curlProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 270, easing = FastOutSlowInEasing)
+                    curlTravel.snapTo(fromTravel.coerceIn(0f, 1f))
+                    curlTravel.animateTo(
+                        targetValue = PageCurlMath.FULL_TURN,
+                        animationSpec = tween(
+                            durationMillis = (480 - 200 * fromTravel.coerceIn(0f, 1f)).toInt(),
+                            easing = FastOutSlowInEasing
+                        )
                     )
                     val targetPage = if (direction == CurlTurnDirection.NEXT) {
                         (latestCurrentPage + 1).coerceAtMost(totalPages)
@@ -149,13 +162,13 @@ fun MushafPageCurlView(
                         (latestCurrentPage - 1).coerceAtLeast(0)
                     }
                     latestOnPageChanged(targetPage)
-                    curlProgress.snapTo(0f)
+                    curlTravel.snapTo(0f)
                     activeDirection = CurlTurnDirection.NONE
                 } else {
-                    curlProgress.animateTo(
+                    curlTravel.animateTo(
                         targetValue = 0f,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow
                         )
                     )
@@ -170,8 +183,10 @@ fun MushafPageCurlView(
     // Dış kontrol (alt bar butonları) bağlantısı
     controller.onAnimateRequest = { dir ->
         if (!isAnimating && zoomScale <= 1.05f) {
-            touchYFraction = 0.62f
-            launchCurlAnimation(dir, fromProgress = 0.02f, complete = true)
+            // Düğmeler altta olduğu için yaprak alt köşeden çevrilir
+            grip = CurlGrip.BOTTOM
+            curlLift = PageCurlMath.defaultLift(CurlGrip.BOTTOM)
+            launchCurlAnimation(dir, fromTravel = 0f, complete = true)
         }
     }
 
@@ -184,9 +199,17 @@ fun MushafPageCurlView(
     }
     val fillPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val shadowPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val flapShadowPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+            color = 0x07000000
+        }
+    }
     val clipPath = remember { Path() }
     val flapPath = remember { Path() }
     val reflectMatrix = remember { Matrix() }
+    val reflectValues = remember { FloatArray(9) }
     val dstRect = remember { RectF() }
 
     Box(
@@ -225,8 +248,13 @@ fun MushafPageCurlView(
                                     if (!latestOnPageTap(tapOffset, size, zoomScale, panOffset)) onToggleControls()
                                 }
                                 else -> {
-                                    touchYFraction = (tapOffset.y / size.height.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
-                                    launchCurlAnimation(edgeDir, fromProgress = 0.02f, complete = true)
+                                    if (!isAnimating) {
+                                        val paper = paperIn(size.width.toFloat(), size.height.toFloat())
+                                        grip = PageCurlMath.resolveGrip(tapOffset.y - paper.top, paper.height)
+                                        gripYFraction = (tapOffset.y - paper.top) / paper.height.coerceAtLeast(1f)
+                                        curlLift = PageCurlMath.defaultLift(grip)
+                                        launchCurlAnimation(edgeDir, fromTravel = 0f, complete = true)
+                                    }
                                 }
                             }
                         }
@@ -243,10 +271,12 @@ fun MushafPageCurlView(
                     var isDraggingCurl = false
                     var dragDirection = CurlTurnDirection.NONE
                     val touchSlop = viewConfig.touchSlop
-                    val widthF = size.width.toFloat().coerceAtLeast(1f)
-                    val heightF = size.height.toFloat().coerceAtLeast(1f)
+                    val paper = paperIn(size.width.toFloat(), size.height.toFloat())
+                    val widthF = paper.width.coerceAtLeast(1f)
+                    val heightF = paper.height.coerceAtLeast(1f)
 
-                    touchYFraction = (firstDown.position.y / heightF).coerceIn(0.1f, 0.9f)
+                    val downY = firstDown.position.y
+                    var travelNow = 0f
 
                     while (true) {
                         val event = awaitPointerEvent()
@@ -258,7 +288,7 @@ fun MushafPageCurlView(
                             isDraggingCurl = false
                             if (activeDirection != CurlTurnDirection.NONE && !isAnimating) {
                                 scope.launch {
-                                    curlProgress.snapTo(0f)
+                                    curlTravel.snapTo(0f)
                                     activeDirection = CurlTurnDirection.NONE
                                 }
                             }
@@ -307,29 +337,31 @@ fun MushafPageCurlView(
                             )
                             if (dragDirection != CurlTurnDirection.NONE) {
                                 isDraggingCurl = true
+                                grip = PageCurlMath.resolveGrip(downY - paper.top, heightF)
+                                gripYFraction = (downY - paper.top) / heightF
                                 activeDirection = dragDirection
                             }
                         }
 
                         if (isDraggingCurl && dragDirection != CurlTurnDirection.NONE) {
-                            touchYFraction = (change.position.y / heightF).coerceIn(0.1f, 0.9f)
-                            val p = PageCurlMath.computeProgress(dragAccumX, widthF, dragDirection)
-                            scope.launch { curlProgress.snapTo(p) }
+                            curlLift = PageCurlMath.liftForDrag(grip, change.position.y - downY, widthF)
+                            val travel = PageCurlMath.edgeTravel(change.position.x - paper.left, dragAccumX, widthF, dragDirection)
+                            travelNow = travel
+                            scope.launch { curlTravel.snapTo(travel) }
                             change.consume()
                         }
                     }
 
                     if (isDraggingCurl && dragDirection != CurlTurnDirection.NONE) {
                         val velocityX = velocityTracker.calculateVelocity().x
-                        val progressNow = PageCurlMath.computeProgress(dragAccumX, widthF, dragDirection)
                         val complete = PageCurlMath.shouldCompleteTurn(
-                            progress = progressNow,
+                            progress = travelNow,
                             velocityX = velocityX,
                             direction = dragDirection
                         )
                         launchCurlAnimation(
                             direction = dragDirection,
-                            fromProgress = progressNow,
+                            fromTravel = travelNow,
                             complete = complete
                         )
                     }
@@ -337,21 +369,27 @@ fun MushafPageCurlView(
             }
             .testTag("mushaf_page_curl_canvas")
     ) {
-        // Android sistem kenar-geri (edge back) hareketini sayfa kıvrılma bölgesinde devre dışı bırak (her kenar maks 200dp)
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(56.dp)
-                .height(200.dp)
-                .systemGestureExclusion()
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(56.dp)
-                .height(200.dp)
-                .systemGestureExclusion()
-        )
+        // Android sistem kenar-geri (edge back) hareketini kâğıdın üst köşesinde, ortasında ve alt köşesinde
+        // devre dışı bırak (Android her kenarda toplam en çok 200dp'ye izin verir)
+        if (containerSize != IntSize.Zero) {
+            val density = LocalDensity.current
+            val paper = paperIn(containerSize.width.toFloat(), containerSize.height.toFloat())
+            val zones = with(density) {
+                PageCurlMath.backGuardZones(paper, 66.dp.toPx(), 50.dp.toPx(), 82.dp.toPx())
+            }
+            for (side in listOf(Alignment.TopStart, Alignment.TopEnd)) {
+                for ((zoneTop, zoneHeight) in zones) {
+                    Box(
+                        modifier = Modifier
+                            .align(side)
+                            .offset { IntOffset(0, zoneTop.roundToInt()) }
+                            .width(48.dp)
+                            .height(with(density) { zoneHeight.toDp() })
+                            .systemGestureExclusion()
+                    )
+                }
+            }
+        }
 
         Canvas(
             modifier = Modifier
@@ -368,7 +406,7 @@ fun MushafPageCurlView(
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
 
-            val progress = curlProgress.value
+            val travel = curlTravel.value
             val dir = activeDirection
 
             drawIntoCanvas { composeCanvas ->
@@ -393,7 +431,19 @@ fun MushafPageCurlView(
                 }
 
                 // 1. Durgun hal (sürükleme yok): tek net çizim
-                if (dir == CurlTurnDirection.NONE || progress <= 0.001f) {
+                val paper = paperIn(w, h)
+                val fold = PageCurlMath.computeFold(
+                    travel = travel,
+                    lift = curlLift,
+                    grip = grip,
+                    gripYFraction = gripYFraction,
+                    width = paper.width,
+                    height = paper.height,
+                    direction = dir,
+                    left = paper.left,
+                    top = paper.top
+                )
+                if (fold == null) {
                     drawFittedPage(currentBitmap, bitmapPaint)
                     // Sağ cilt kenarı (omurga) hafif derinlik gölgesi
                     shadowPaint.shader = LinearGradient(
@@ -406,224 +456,99 @@ fun MushafPageCurlView(
                     return@drawIntoCanvas
                 }
 
-                val fold = PageCurlMath.computeFoldLine(
-                    progress = progress,
-                    touchYFraction = touchYFraction,
-                    width = w,
-                    direction = dir
+                fun Path.setPolygon(points: FloatArray) {
+                    reset()
+                    if (points.size < 6) return
+                    moveTo(points[0], points[1])
+                    for (k in 2 until points.size step 2) lineTo(points[k], points[k + 1])
+                    close()
+                }
+
+                val mx = fold.midX
+                val my = fold.midY
+                val nx = fold.nx
+                val ny = fold.ny
+                // Yaprak yükseldikçe gölge genişler, kapanırken daralır
+                val shadowWidth = w * (0.05f + 0.10f * (1f - abs(travel - 1f)).coerceIn(0f, 1f))
+
+                // Kâğıdın dışında kalan zemin
+                fillPaint.color = pageFillInt
+                fillPaint.shader = null
+                nc.drawRect(0f, 0f, w, h, fillPaint)
+
+                nc.save()
+                nc.clipRect(paper.left, 0f, paper.left + paper.width, h)
+
+                // (a) Kalkan yaprağın altından görünen sayfa
+                clipPath.setPolygon(fold.turned)
+                nc.save()
+                nc.clipPath(clipPath)
+                drawFittedPage(if (dir == CurlTurnDirection.NEXT) nextBitmap else prevBitmap, bitmapPaint)
+                shadowPaint.shader = LinearGradient(
+                    mx, my, mx - nx * shadowWidth, my - ny * shadowWidth,
+                    intArrayOf(0x55000000, 0x1F000000, 0x00000000),
+                    floatArrayOf(0f, 0.35f, 1f),
+                    Shader.TileMode.CLAMP
                 )
+                nc.drawRect(0f, 0f, w, h, shadowPaint)
+                nc.restore()
 
-                val topX = fold.topX
-                val bottomX = fold.bottomX
-                val dx = bottomX - topX
-                val dy = h
-                val lineLen = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = dy / lineLen   // fold doğrusuna dik birim vektör (sağa bakar)
-                val ny = -dx / lineLen
-                val foldAngleDeg = Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())).toFloat()
+                // (b) Sayfanın düz duran kısmı ve kıvrılan ucun üstüne düşen gölgesi
+                clipPath.setPolygon(fold.flat)
+                flapPath.setPolygon(fold.flap)
+                nc.save()
+                nc.clipPath(clipPath)
+                drawFittedPage(currentBitmap, bitmapPaint)
+                for (k in 1..12) {
+                    flapShadowPaint.strokeWidth = shadowWidth * 0.11f * k
+                    nc.drawPath(flapPath, flapShadowPaint)
+                }
+                nc.restore()
 
-                if (dir == CurlTurnDirection.NEXT) {
-                    // --- SONRAKİ SAYFA (SOL -> SAĞA ÇEVRİLME) ---
+                // (c) Kıvrılan kısmın arka yüzü
+                nc.save()
+                nc.clipPath(flapPath)
+                fillPaint.color = backPaperTintInt or 0xFF000000.toInt()
+                fillPaint.shader = null
+                nc.drawRect(0f, 0f, w, h, fillPaint)
 
-                    // (a) Altta açığa çıkan SONRAKİ sayfa (sol bölge)
-                    clipPath.reset()
-                    clipPath.moveTo(0f, 0f)
-                    clipPath.lineTo(topX, 0f)
-                    clipPath.lineTo(bottomX, h)
-                    clipPath.lineTo(0f, h)
-                    clipPath.close()
-
-                    nc.save()
-                    nc.clipPath(clipPath)
-                    drawFittedPage(nextBitmap, bitmapPaint)
-                    // Kıvrılan yaprağın alttaki sonraki sayfaya düşürdüğü yumuşak gölge
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX, 0f,
-                        fold.foldCenterX - fold.curlShadowWidth * 1.15f, 0f,
-                        intArrayOf(0x55000000, 0x1F000000, 0x00000000),
-                        floatArrayOf(0f, 0.35f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
-                    nc.restore()
-
-                    // (b) Mevcut sayfanın henüz katlanmamış düz kısmı (sağ bölge)
-                    clipPath.reset()
-                    clipPath.moveTo(topX, 0f)
-                    clipPath.lineTo(w, 0f)
-                    clipPath.lineTo(w, h)
-                    clipPath.lineTo(bottomX, h)
-                    clipPath.close()
-
-                    nc.save()
-                    nc.clipPath(clipPath)
-                    drawFittedPage(currentBitmap, bitmapPaint)
-                    // Katlanan arka yüzün düz sayfaya düşürdüğü hafif gölge
-                    val castWidth = fold.curlShadowWidth * 1.45f
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX + (w * progress * 0.42f).coerceAtMost(w * 0.34f), 0f,
-                        fold.foldCenterX + (w * progress * 0.42f).coerceAtMost(w * 0.34f) + castWidth, 0f,
-                        intArrayOf(0x42000000, 0x14000000, 0x00000000),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
-                    nc.restore()
-
-                    // (c) Katlanan kısmın arka yüzü (sol parçanın kat çizgisine göre ayna yansıması)
-                    val flapDepth = (w * progress).coerceAtMost(w * 0.85f)
-                    flapPath.reset()
-                    flapPath.moveTo(topX, 0f)
-                    flapPath.lineTo(topX + flapDepth, 0f)
-                    flapPath.lineTo(bottomX + flapDepth, h)
-                    flapPath.lineTo(bottomX, h)
-                    flapPath.close()
-
-                    nc.save()
-                    nc.clipPath(flapPath)
-                    // Soluk sıcak kağıt arka yüzü
-                    fillPaint.color = backPaperTintInt
-                    fillPaint.shader = null
-                    nc.drawRect(0f, 0f, w, h, fillPaint)
-
-                    // Mevcut sayfanın ayna görüntüsü (ince kağıt arkasından hafif görünüm)
-                    reflectMatrix.reset()
-                    reflectMatrix.postTranslate(-topX, 0f)
-                    reflectMatrix.postRotate(foldAngleDeg)
-                    reflectMatrix.postScale(-1f, 1f)
-                    reflectMatrix.postRotate(-foldAngleDeg)
-                    reflectMatrix.postTranslate(topX, 0f)
+                // İnce kâğıdın arkasından hafifçe görünen yazı: kat çizgisine göre ayna görüntüsü
+                if (currentBitmap != null && !currentBitmap.isRecycled) {
+                    val c = 2f * (mx * nx + my * ny)
+                    reflectValues[0] = 1f - 2f * nx * nx
+                    reflectValues[1] = -2f * nx * ny
+                    reflectValues[2] = c * nx
+                    reflectValues[3] = -2f * nx * ny
+                    reflectValues[4] = 1f - 2f * ny * ny
+                    reflectValues[5] = c * ny
+                    reflectValues[6] = 0f
+                    reflectValues[7] = 0f
+                    reflectValues[8] = 1f
+                    reflectMatrix.setValues(reflectValues)
+                    val bw = currentBitmap.width.toFloat().coerceAtLeast(1f)
+                    val bh = currentBitmap.height.toFloat().coerceAtLeast(1f)
+                    val scale = min(w / bw, h / bh)
+                    val left = (w - bw * scale) / 2f
+                    val top = (h - bh * scale) / 2f
+                    dstRect.set(left, top, left + bw * scale, top + bh * scale)
                     nc.save()
                     nc.concat(reflectMatrix)
-                    if (currentBitmap != null && !currentBitmap.isRecycled) {
-                        val bw = currentBitmap.width.toFloat().coerceAtLeast(1f)
-                        val bh = currentBitmap.height.toFloat().coerceAtLeast(1f)
-                        val scale = min(w / bw, h / bh)
-                        val drawW = bw * scale
-                        val drawH = bh * scale
-                        val left = (w - drawW) / 2f
-                        val top = (h - drawH) / 2f
-                        dstRect.set(left, top, left + drawW, top + drawH)
-                        nc.drawBitmap(currentBitmap, null, dstRect, mirroredBitmapPaint)
-                    }
-                    nc.restore()
-
-                    // Silindirik kıvrılma ışık-gölge gradyanı (kat çizgisi boyunca)
-                    val gradLen = flapDepth.coerceAtLeast(32f)
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX, fold.foldCenterX * 0f,
-                        fold.foldCenterX + nx * gradLen, ny * gradLen,
-                        intArrayOf(
-                            0x52000000,
-                            0x14000000,
-                            0x38FFFFFF,
-                            0x08FFFFFF,
-                            0x26000000
-                        ),
-                        floatArrayOf(0f, 0.14f, 0.34f, 0.72f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
-                    nc.restore()
-                } else {
-                    // --- ÖNCEKİ SAYFA (SAĞ -> SOLA ÇEVRİLME) ---
-
-                    // (a) Altta açığa çıkan ÖNCEKİ sayfa (sağ bölge)
-                    clipPath.reset()
-                    clipPath.moveTo(topX, 0f)
-                    clipPath.lineTo(w, 0f)
-                    clipPath.lineTo(w, h)
-                    clipPath.lineTo(bottomX, h)
-                    clipPath.close()
-
-                    nc.save()
-                    nc.clipPath(clipPath)
-                    drawFittedPage(prevBitmap, bitmapPaint)
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX, 0f,
-                        fold.foldCenterX + fold.curlShadowWidth * 1.15f, 0f,
-                        intArrayOf(0x55000000, 0x1F000000, 0x00000000),
-                        floatArrayOf(0f, 0.35f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
-                    nc.restore()
-
-                    // (b) Mevcut sayfanın sol düz kısmı
-                    clipPath.reset()
-                    clipPath.moveTo(0f, 0f)
-                    clipPath.lineTo(topX, 0f)
-                    clipPath.lineTo(bottomX, h)
-                    clipPath.lineTo(0f, h)
-                    clipPath.close()
-
-                    nc.save()
-                    nc.clipPath(clipPath)
-                    drawFittedPage(currentBitmap, bitmapPaint)
-                    val castWidth = fold.curlShadowWidth * 1.45f
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX - (w * progress * 0.42f).coerceAtMost(w * 0.34f), 0f,
-                        fold.foldCenterX - (w * progress * 0.42f).coerceAtMost(w * 0.34f) - castWidth, 0f,
-                        intArrayOf(0x42000000, 0x14000000, 0x00000000),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
-                    nc.restore()
-
-                    // (c) Katlanan arka yüz (sola doğru kıvrılan sağ kenar)
-                    val flapDepth = (w * progress).coerceAtMost(w * 0.85f)
-                    flapPath.reset()
-                    flapPath.moveTo(topX - flapDepth, 0f)
-                    flapPath.lineTo(topX, 0f)
-                    flapPath.lineTo(bottomX, h)
-                    flapPath.lineTo(bottomX - flapDepth, h)
-                    flapPath.close()
-
-                    nc.save()
-                    nc.clipPath(flapPath)
-                    fillPaint.color = backPaperTintInt
-                    fillPaint.shader = null
-                    nc.drawRect(0f, 0f, w, h, fillPaint)
-
-                    reflectMatrix.reset()
-                    reflectMatrix.postTranslate(-topX, 0f)
-                    reflectMatrix.postRotate(foldAngleDeg)
-                    reflectMatrix.postScale(-1f, 1f)
-                    reflectMatrix.postRotate(-foldAngleDeg)
-                    reflectMatrix.postTranslate(topX, 0f)
-                    nc.save()
-                    nc.concat(reflectMatrix)
-                    if (currentBitmap != null && !currentBitmap.isRecycled) {
-                        val bw = currentBitmap.width.toFloat().coerceAtLeast(1f)
-                        val bh = currentBitmap.height.toFloat().coerceAtLeast(1f)
-                        val scale = min(w / bw, h / bh)
-                        val drawW = bw * scale
-                        val drawH = bh * scale
-                        val left = (w - drawW) / 2f
-                        val top = (h - drawH) / 2f
-                        dstRect.set(left, top, left + drawW, top + drawH)
-                        nc.drawBitmap(currentBitmap, null, dstRect, mirroredBitmapPaint)
-                    }
-                    nc.restore()
-
-                    val gradLen = flapDepth.coerceAtLeast(32f)
-                    shadowPaint.shader = LinearGradient(
-                        fold.foldCenterX, 0f,
-                        fold.foldCenterX - nx * gradLen, -ny * gradLen,
-                        intArrayOf(
-                            0x52000000,
-                            0x14000000,
-                            0x38FFFFFF,
-                            0x08FFFFFF,
-                            0x26000000
-                        ),
-                        floatArrayOf(0f, 0.14f, 0.34f, 0.72f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    nc.drawRect(0f, 0f, w, h, shadowPaint)
+                    nc.drawBitmap(currentBitmap, null, dstRect, mirroredBitmapPaint)
                     nc.restore()
                 }
+
+                // Silindirik kıvrım ışığı ve gölgesi (kat çizgisi boyunca)
+                val gradLen = fold.depth.coerceAtLeast(32f)
+                shadowPaint.shader = LinearGradient(
+                    mx, my, mx + nx * gradLen, my + ny * gradLen,
+                    intArrayOf(0x52000000, 0x14000000, 0x38FFFFFF, 0x08FFFFFF, 0x26000000),
+                    floatArrayOf(0f, 0.14f, 0.34f, 0.72f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                nc.drawRect(0f, 0f, w, h, shadowPaint)
+                nc.restore()
+
+                nc.restore()
             }
         }
     }

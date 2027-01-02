@@ -424,6 +424,27 @@ object FeatureTourCatalog {
             targetKey = ANCHOR_MOSQUE_CARD,
             coachMarkTitle = "Cami Modu",
             coachMarkMessage = "Evdeyken Cami Modu ekranında \"Bulunduğum Yerde Sessize Alma\" düğmesine bir kez dokunun."
+        ),
+        // v119 — Sayfa tutulan yerden çevrilir
+        FeatureTourEntry(
+            id = "quran_corner_turn_v119",
+            versionCode = 119,
+            title = "Sayfa Tuttuğunuz Yerden Çevriliyor",
+            description = "Alttan tutarsanız sayfa alt köşesinden, üstten tutarsanız üst köşesinden, ortadan tutarsanız düz çevrilir.",
+            targetScreen = FeatureTourTargetScreen.QURAN_HIFZ,
+            targetKey = "quran_mode_hifz",
+            coachMarkTitle = "Sayfa Çevirme",
+            coachMarkMessage = "Sayfanın alt veya üst köşesinden tutup sürükleyin; kâğıt parmağınızı izler."
+        ),
+        FeatureTourEntry(
+            id = "widget_fit_v119",
+            versionCode = 119,
+            title = "Ana Ekran Kartları Sığıyor",
+            description = "Kartlar artık verdiğiniz alana göre kendini ayarlıyor, hiçbir yazı kesilmiyor; kaybolan Yatsı vakti de geri geldi. Kart seçerken de gerçek görünümünü görüyorsunuz. Aşağıdan tek dokunuşla ekleyebilirsiniz.",
+            targetScreen = FeatureTourTargetScreen.WIDGET_GUIDE,
+            targetKey = "",
+            coachMarkTitle = "Ana Ekran Kartları",
+            coachMarkMessage = "Kartı büyütmek veya küçültmek için üzerine uzun basıp kenarından çekin."
         )
     )
 

@@ -3,6 +3,7 @@ package com.example
 import com.example.data.local.QuranCatalog
 import com.example.data.local.QuranPdfPageMapper
 import com.example.data.local.QuranTextParser
+import com.example.ui.kuran.CurlGrip
 import com.example.ui.kuran.CurlTurnDirection
 import com.example.ui.kuran.PageCurlMath
 import org.junit.Assert.assertEquals
@@ -214,13 +215,89 @@ class QuranPdfAndCurlTest {
         assertEquals(CurlTurnDirection.NEXT, PageCurlMath.resolveEdgeTap(tapX = 50f, width = 1000f, canGoNext = true, canGoPrev = true))
         assertEquals(CurlTurnDirection.PREV, PageCurlMath.resolveEdgeTap(tapX = 950f, width = 1000f, canGoNext = true, canGoPrev = true))
         assertEquals(CurlTurnDirection.NONE, PageCurlMath.resolveEdgeTap(tapX = 500f, width = 1000f, canGoNext = true, canGoPrev = true))
+    }
 
-        val midFold = PageCurlMath.computeFoldLine(progress = 0.5f, touchYFraction = 0.5f, width = 1000f, direction = CurlTurnDirection.NEXT)
-        assertEquals(midFold.topX, midFold.bottomX, 0.1f)
-        assertEquals(500f, midFold.foldCenterX, 0.1f)
+    private fun fold(grip: CurlGrip, dir: CurlTurnDirection, travel: Float = 0.8f, lift: Float = PageCurlMath.defaultLift(grip)) =
+        PageCurlMath.computeFold(travel, lift, grip, 0.5f, 1000f, 2000f, dir)!!
 
-        val cornerFold = PageCurlMath.computeFoldLine(progress = 0.5f, touchYFraction = 0.9f, width = 1000f, direction = CurlTurnDirection.NEXT)
-        assertTrue(cornerFold.topX > cornerFold.bottomX)
+    /** Kenardan ölçülen kat çizgisi mesafesi: büyük olan taraf daha çok çevrilmiştir. */
+    private fun turnedAt(f: PageCurlMath.PageFold, y: Float, dir: CurlTurnDirection) =
+        if (dir == CurlTurnDirection.NEXT) f.creaseXAt(y) else 1000f - f.creaseXAt(y)
+
+    @Test
+    fun gripFollowsWhereTheFingerTouches() {
+        assertEquals(CurlGrip.TOP, PageCurlMath.resolveGrip(200f, 2000f))
+        assertEquals(CurlGrip.MIDDLE, PageCurlMath.resolveGrip(1000f, 2000f))
+        assertEquals(CurlGrip.BOTTOM, PageCurlMath.resolveGrip(1800f, 2000f))
+    }
+
+    @Test
+    fun pageTurnsFromTheGrippedCorner() {
+        for (dir in listOf(CurlTurnDirection.NEXT, CurlTurnDirection.PREV)) {
+            val bottom = fold(CurlGrip.BOTTOM, dir)
+            assertTrue(turnedAt(bottom, 2000f, dir) > turnedAt(bottom, 0f, dir) + 200f)
+            val top = fold(CurlGrip.TOP, dir)
+            assertTrue(turnedAt(top, 0f, dir) > turnedAt(top, 2000f, dir) + 200f)
+            val middle = fold(CurlGrip.MIDDLE, dir)
+            assertEquals(middle.creaseXAt(0f), middle.creaseXAt(2000f), 0.1f)
+
+            // Başlangıçta yalnızca tutulan köşe kalkar: üçgen
+            assertEquals(6, fold(CurlGrip.BOTTOM, dir, travel = 0.3f).turned.size)
+            assertEquals(6, fold(CurlGrip.TOP, dir, travel = 0.3f).turned.size)
+            // Tutulan köşe kâğıtla birlikte taşınır
+            assertEquals(bottom.heldX, bottom.reflectX(bottom.gripX, bottom.gripY), 0.5f)
+            assertEquals(bottom.heldY, bottom.reflectY(bottom.gripX, bottom.gripY), 0.5f)
+        }
+    }
+
+    @Test
+    fun turnStartsAtThePaperCornerNotTheScreenCorner() {
+        // 1000x2000 ekranda 1000x1500 kâğıt: üstte ve altta 250 px boşluk
+        val paper = PageCurlMath.paperRect(1000f, 2000f, 2000, 3000)
+        assertEquals(PageCurlMath.Paper(0f, 250f, 1000f, 1500f), paper)
+        val f = PageCurlMath.computeFold(
+            0.2f, PageCurlMath.defaultLift(CurlGrip.BOTTOM), CurlGrip.BOTTOM, 1f,
+            paper.width, paper.height, CurlTurnDirection.NEXT, paper.left, paper.top
+        )!!
+        assertEquals(1750f, f.gripY, 0.1f)
+        assertEquals(1750f, f.turned.filterIndexed { i, _ -> i % 2 == 1 }.max(), 0.1f)
+    }
+
+    @Test
+    fun spineNeverTearsAndTurnEndsFullyOpen() {
+        val lifts = mapOf(
+            CurlGrip.TOP to listOf(PageCurlMath.CORNER_LIFT_MIN, PageCurlMath.CORNER_LIFT_MAX),
+            CurlGrip.MIDDLE to listOf(-PageCurlMath.MIDDLE_LIFT_MAX, PageCurlMath.MIDDLE_LIFT_MAX),
+            CurlGrip.BOTTOM to listOf(-PageCurlMath.CORNER_LIFT_MIN, -PageCurlMath.CORNER_LIFT_MAX)
+        )
+        for (dir in listOf(CurlTurnDirection.NEXT, CurlTurnDirection.PREV)) for ((grip, ls) in lifts) for (l in ls) {
+            for (k in 1..40) {
+                val f = fold(grip, dir, travel = k * 0.05f, lift = l)
+                for (y in listOf(0f, 2000f)) assertTrue("$grip $dir $k", turnedAt(f, y, dir) <= 1000.5f)
+            }
+            val end = fold(grip, dir, travel = PageCurlMath.FULL_TURN, lift = l)
+            assertEquals(1000f, turnedAt(end, 0f, dir), 0.5f)
+            assertEquals(1000f, turnedAt(end, 2000f, dir), 0.5f)
+        }
+    }
+
+    @Test
+    fun pageEdgeFollowsTheFinger() {
+        // Kenar parmağa yetişince tam altında kalır
+        assertEquals(0.6f, PageCurlMath.edgeTravel(600f, 500f, 1000f, CurlTurnDirection.NEXT), 0.001f)
+        assertEquals(0.6f, PageCurlMath.edgeTravel(400f, -500f, 1000f, CurlTurnDirection.PREV), 0.001f)
+        // Geri çekilince sayfa düz durur
+        assertEquals(0f, PageCurlMath.edgeTravel(300f, -20f, 1000f, CurlTurnDirection.NEXT), 0f)
+        // Parmak yukarı çıktıkça alt köşe daha çok kıvrılır, yön hiç ters dönmez
+        assertTrue(PageCurlMath.liftForDrag(CurlGrip.BOTTOM, -200f, 1000f) < PageCurlMath.defaultLift(CurlGrip.BOTTOM))
+        assertTrue(PageCurlMath.liftForDrag(CurlGrip.BOTTOM, 900f, 1000f) < 0f)
+        assertTrue(PageCurlMath.liftForDrag(CurlGrip.TOP, -900f, 1000f) > 0f)
+    }
+
+    @Test
+    fun whatsNew_announcesCornerTurn() {
+        val entries = com.example.data.local.FeatureTourCatalog.entriesForUpgrade(118, 119, isFreshInstall = false)
+        assertEquals(listOf("quran_corner_turn_v119", "widget_fit_v119"), entries.map { it.id })
     }
 
     // --- 3. Okunaklı Metin API Ayrıştırıcı Testleri ---
